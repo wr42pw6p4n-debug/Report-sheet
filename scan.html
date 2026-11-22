@@ -31,8 +31,10 @@ fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.s
  if(!j.found){m.innerHTML='<div class="card"><div class="eq">No record found</div><div class="sub">We could not find this equipment. Please contact Key Engineering.</div></div>'+foot();return}
  var TL={Service:'Service',Inspection:'Inspection',LOLER:'LOLER examination'};
  var due=j.next_due,cls='none',txt='No due date on file',dl=TL[j.next_due_type]||'Next visit';
- if(due){var days=Math.ceil((new Date(due+'T00:00:00')-new Date(new Date().toDateString()))/864e5);
-  if(days<0){cls='bad';txt=dl+' overdue'}else if(days<=30){cls='warn';txt=dl+' due within '+days+' day'+(days==1?'':'s')}else{cls='ok';txt=dl+' in date'}}
+ if(due){var tdy=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London'}).format(new Date());   // today's date in the UK
+  var days=Math.round((Date.parse(due+'T00:00:00Z')-Date.parse(tdy+'T00:00:00Z'))/864e5);
+  // the due date counts as in date right up to 23:59 that day; overdue only from the next day
+  if(days<0){cls='bad';txt=dl+' overdue'}else if(days===0){cls='warn';txt=dl+' due today'}else if(days<=30){cls='warn';txt=dl+' due within '+days+' day'+(days==1?'':'s')}else{cls='ok';txt=dl+' in date'}}
  var lt=TL[j.last_visit_type]||j.last_visit_type||'Visit';
  var rows='<div class="row"><dt>Last visit</dt><dd>'+esc(lt)+'<br>'+fmt(j.last_visit_date)+'</dd></div>';
  if(due) rows+='<div class="row"><dt>Next '+esc(dl.toLowerCase())+' due</dt><dd>'+fmt(due)+'</dd></div>';

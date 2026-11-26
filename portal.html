@@ -147,7 +147,7 @@ function login(){
   call({action:'list', customer:co, pin:pin}).then(function(r){
     if(!r.ok){ $('err').textContent = (r.j && r.j.error) || 'Something went wrong. Please try again.'; return; }
     creds = {customer:co, pin:pin}; data = r.j;
-    filter = (!(data.reports||[]).length && (data.certificates||[]).length) ? 'Load tests' : (!(data.reports||[]).length && (data.job_sheets||[]).length) ? 'Job sheets' : (!(data.reports||[]).length && (data.risk_assessments||[]).length) ? 'Risk assessments' : 'All';
+    filter = (!(data.reports||[]).length && (data.certificates||[]).length) ? 'Load tests' : (!(data.reports||[]).length && (data.job_sheets||[]).length) ? 'Job sheets' : (!(data.reports||[]).length && (data.risk_assessments||[]).length) ? 'Risk assessments' : (!(data.reports||[]).length && (data.documents||[]).length) ? 'Documents' : 'All';
     $('pin').value = '';
     $('loginView').style.display = 'none'; $('listView').style.display = '';
     $('who').textContent = data.customer;
@@ -168,8 +168,10 @@ function render(){
   if(reps.some(function(r){ return r.crane_no; })) types.push('Crane history');
   var jobs = (data && data.job_sheets) || [];
   if(jobs.length) types.push('Job sheets');
-  if(types.length > 2 || certs.length || ras.length || jobs.length || types.indexOf('Crane history') > -1) types.forEach(function(t){
-    var b = el('button', t === filter ? 'on' : '', t === 'All' ? 'All (' + reps.length + ')' : t === 'Load tests' ? 'Load tests (' + certs.length + ')' : t === 'Risk assessments' ? 'Risk assessments (' + ras.length + ')' : t === 'Job sheets' ? 'Job sheets (' + jobs.length + ')' : t); b.type = 'button';
+  var docs = (data && data.documents) || [];
+  if(docs.length) types.push('Documents');
+  if(types.length > 2 || docs.length || certs.length || ras.length || jobs.length || types.indexOf('Crane history') > -1) types.forEach(function(t){
+    var b = el('button', t === filter ? 'on' : '', t === 'All' ? 'All (' + reps.length + ')' : t === 'Load tests' ? 'Load tests (' + certs.length + ')' : t === 'Risk assessments' ? 'Risk assessments (' + ras.length + ')' : t === 'Job sheets' ? 'Job sheets (' + jobs.length + ')' : t === 'Documents' ? 'Documents (' + docs.length + ')' : t); b.type = 'button';
     b.addEventListener('click', function(){ filter = t; render(); });
     tabs.appendChild(b);
   });
@@ -178,6 +180,7 @@ function render(){
   if(filter === 'Risk assessments'){ renderRas(ras, list); return; }
   if(filter === 'Crane history'){ renderCranes(reps, list); return; }
   if(filter === 'Job sheets'){ renderJobs(jobs, list); return; }
+  if(filter === 'Documents'){ renderDocs(docs, list); return; }
   var shown = reps.filter(function(r){ return filter === 'All' || r.visit_type === filter; });
   if(!shown.length){ list.appendChild(el('div','empty','No reports to show yet.')); return; }
   shown.forEach(function(r){
@@ -375,6 +378,32 @@ function drawCert(c){
 $('certClose').addEventListener('click', function(){ $('certOv').style.display = 'none'; });
 $('certPrint').addEventListener('click', function(){ document.body.classList.add('printing'); window.print(); setTimeout(function(){ document.body.classList.remove('printing'); }, 500); });
 
+function fileSize(n){ n = +n || 0; return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n ? n + ' B' : ''; }
+function renderDocs(docs, list){
+  list.appendChild(el('div','meta','Documents and photos Key Engineering have shared with you.'));
+  if(!docs.length){ list.appendChild(el('div','empty','Nothing has been shared with you yet.')); return; }
+  docs.forEach(function(d){
+    var card = el('div','rep'), r1 = el('div','r1'), left = el('div');
+    left.appendChild(el('span','date', uk((d.created_at || '').slice(0, 10)) || ''));
+    left.appendChild(el('span','chip', /^image\//.test(d.mime || '') ? 'Photo' : 'Document'));
+    r1.appendChild(left); var sz = fileSize(d.size); if(sz) r1.appendChild(el('div','meta', sz)); card.appendChild(r1);
+    var m = el('div','meta'); m.appendChild(el('b','', d.filename || 'File')); card.appendChild(m);
+    if(d.note) card.appendChild(el('div','meta', d.note));
+    var act = el('div','act'), b = el('button','btn small','Open / download'); b.type = 'button';
+    b.addEventListener('click', function(){ getDoc(d, b); });
+    act.appendChild(b); card.appendChild(act); list.appendChild(card);
+  });
+}
+function getDoc(d, btn){
+  if(!creds) return;
+  var w = null; try{ w = window.open('', '_blank'); }catch(e){}
+  var old = btn.textContent; btn.disabled = true; btn.textContent = 'Preparing…';
+  call({action:'doc', customer:creds.customer, pin:creds.pin, doc_id:d.id}).then(function(x){
+    if(!x.ok || !x.j.url){ if(w) w.close(); alert((x.j && x.j.error) || 'Could not open that file.'); return; }
+    if(w){ w.location.href = x.j.url; } else { window.location.href = x.j.url; }
+  }).catch(function(){ if(w) w.close(); alert('No connection. Please try again.'); })
+  .then(function(){ btn.disabled = false; btn.textContent = old; bump(); });
+}
 function getPdf(r, btn){
   if(!creds) return;
   var w = null; try{ w = window.open('', '_blank'); }catch(e){}   // opened now so iPads don't block it

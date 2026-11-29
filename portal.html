@@ -35,6 +35,14 @@
   .note{font-size:13px; color:var(--soft); margin-top:12px;}
   .top{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;}
   .top h2{margin:0; font-size:20px;}
+  .hsum{display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin:0 0 12px;}
+  .hbox{background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px;}
+  .hbox b{display:block; font-size:26px; color:var(--steel);} .hbox span{font-size:13px; color:var(--soft);}
+  .hrow{display:flex; gap:14px; align-items:center;} .hmid{flex:1; min-width:0;}
+  .hring{width:62px; height:62px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:22px; color:#fff;}
+  .hring.ok{background:#1a8f4b;} .hring.good{background:#5aa332;} .hring.amb{background:#d98a00;} .hring.bad{background:#c0392b;}
+  .hspark{display:flex; align-items:center; gap:10px; margin-top:10px; flex-wrap:wrap;}
+  .hwatch{margin-top:10px; font-size:14px;} .hwh{font-weight:700; margin-bottom:4px;} .hwi{padding:4px 0; border-top:1px solid var(--line);}
   .tabs{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;}
   .tabs button{padding:8px 14px; border-radius:20px; border:1.5px solid var(--line); background:#fff; font-weight:600; font-size:14px; color:var(--soft);}
   .tabs button.on{background:var(--steel); border-color:var(--steel); color:#fff;}
@@ -112,8 +120,9 @@
 (function(){
 'use strict';
 var API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal';
+var HEALTH_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-health';
 var KEY = 'sb_publishable_FsyUdlUOTgA51pkAy5pNiA_AsHqq6Ed';
-var creds = null, data = null, filter = 'All', idle = null;
+var creds = null, data = null, filter = 'All', idle = null, health = null;
 var $ = function(id){ return document.getElementById(id); };
 
 function el(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
@@ -131,7 +140,7 @@ function bump(){
 ['click','keydown','touchstart','scroll'].forEach(function(ev){ document.addEventListener(ev, bump, {passive:true}); });
 
 function signOut(){
-  creds = null; data = null; filter = 'All';
+  creds = null; data = null; filter = 'All'; health = null;
   $('visitForm').style.display = 'none'; $('vDone').textContent = ''; visitReset();
   $('pin').value = ''; $('err').textContent = '';
   $('listView').style.display = 'none'; $('loginView').style.display = '';
@@ -152,6 +161,9 @@ function login(){
     $('pin').value = '';
     $('loginView').style.display = 'none'; $('listView').style.display = '';
     $('who').textContent = data.customer;
+    health = null;
+    fetch(HEALTH_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:co, pin:pin})})
+      .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.cranes && creds){ health = j; render(); } }).catch(function(){});   // an extra: never stops the reports loading
     bump(); render();
   }).catch(function(){ $('err').textContent = 'No connection. Please check your signal and try again.'; })
   .then(function(){ b.disabled = false; b.textContent = 'View my reports'; });
@@ -166,6 +178,8 @@ function render(){
   if(certs.length) types.push('Load tests');
   var ras = (data && data.risk_assessments) || [];
   if(ras.length) types.push('Risk assessments');
+  var hcranes = (health && health.cranes || []).filter(function(c){ return c.score != null; });
+  if(hcranes.length) types.push('Crane health');
   if(reps.some(function(r){ return r.crane_no; })) types.push('Crane history');
   var jobs = (data && data.job_sheets) || [];
   if(jobs.length) types.push('Job sheets');
@@ -175,13 +189,14 @@ function render(){
   var openQ = quotes.filter(function(q){ return q.status === 'sent'; }).length;
   if(quotes.length) types.unshift('Quotes');
   if(types.length > 2 || certs.length || ras.length || jobs.length || docs.length || quotes.length || types.indexOf('Crane history') > -1) types.forEach(function(t){
-    var b = el('button', t === filter ? 'on' : '', t === 'All' ? 'All (' + reps.length + ')' : t === 'Load tests' ? 'Load tests (' + certs.length + ')' : t === 'Risk assessments' ? 'Risk assessments (' + ras.length + ')' : t === 'Job sheets' ? 'Job sheets (' + jobs.length + ')' : t === 'Documents' ? 'Documents (' + docs.length + ')' : t === 'Quotes' ? 'Quotes' + (openQ ? ' (' + openQ + ' to approve)' : ' (' + quotes.length + ')') : t); b.type = 'button';
+    var b = el('button', t === filter ? 'on' : '', t === 'All' ? 'All (' + reps.length + ')' : t === 'Load tests' ? 'Load tests (' + certs.length + ')' : t === 'Risk assessments' ? 'Risk assessments (' + ras.length + ')' : t === 'Job sheets' ? 'Job sheets (' + jobs.length + ')' : t === 'Crane health' ? 'Crane health (' + hcranes.length + ')' : t === 'Documents' ? 'Documents (' + docs.length + ')' : t === 'Quotes' ? 'Quotes' + (openQ ? ' (' + openQ + ' to approve)' : ' (' + quotes.length + ')') : t); b.type = 'button';
     b.addEventListener('click', function(){ filter = t; render(); });
     tabs.appendChild(b);
   });
   var list = $('list'); list.textContent = '';
   if(filter === 'Load tests'){ renderCerts(certs, list); return; }
   if(filter === 'Risk assessments'){ renderRas(ras, list); return; }
+  if(filter === 'Crane health'){ renderHealth(health, list); return; }
   if(filter === 'Crane history'){ renderCranes(reps, list); return; }
   if(filter === 'Job sheets'){ renderJobs(jobs, list); return; }
   if(filter === 'Documents'){ renderDocs(docs, list); return; }
@@ -228,6 +243,42 @@ function render(){
     }
     c.appendChild(act);
     list.appendChild(c);
+  });
+}
+
+function renderHealth(h, list){
+  var cs = (h && h.cranes || []).filter(function(c){ return c.score != null; }), t0 = today();
+  if(!cs.length){ list.appendChild(el('div','empty','No crane health scores yet.')); return; }
+  var avg = Math.round(cs.reduce(function(a,c){ return a + c.score; }, 0) / cs.length);
+  var poor = cs.filter(function(c){ return c.score < 50; }).length, due = cs.filter(function(c){ return (c.dues||[]).some(function(d){ return d.due < t0; }); }).length;
+  var sum = el('div','hsum');
+  [[avg,'Average health'],[cs.length,'Cranes scored'],[poor,'Need repair work'],[due,'Overdue for a visit']].forEach(function(p){ var b = el('div','hbox'); b.appendChild(el('b','',String(p[0]))); b.appendChild(el('span','',p[1])); sum.appendChild(b); });
+  list.appendChild(sum);
+  list.appendChild(el('div','meta','Each crane gets a health score out of 100 from our latest inspection. Urgent repairs, items needing attention and faults that keep coming back bring the score down; completing repairs brings it up. Lowest scores are listed first.'));
+  cs.forEach(function(c){
+    var cl = c.score >= 85 ? 'ok' : c.score >= 70 ? 'good' : c.score >= 50 ? 'amb' : 'bad';
+    var card = el('div','rep hcard');
+    var top = el('div','hrow');
+    top.appendChild(el('div','hring ' + cl, String(c.score)));
+    var mid = el('div','hmid');
+    var nm = el('div','', ''); nm.appendChild(el('b','',c.crane_no)); if(c.id_no) nm.appendChild(document.createTextNode('  ·  ID ' + c.id_no)); mid.appendChild(nm);
+    var sub = []; if(c.site) sub.push(c.site); sub.push(c.band + (c.trend > 0 ? ' · improving ↑' + c.trend : c.trend < 0 ? ' · getting worse ↓' + Math.abs(c.trend) : ' · steady')); if(c.last_date) sub.push('last inspected ' + uk(c.last_date));
+    mid.appendChild(el('div','meta', sub.join('  ·  ')));
+    var dn = (c.dues||[]).slice().sort(function(a,b){ return a.due < b.due ? -1 : 1; })[0];
+    if(dn){ var o = dn.due < t0; var dd = el('div','meta'); dd.appendChild(document.createTextNode('Next ' + dn.type.toLowerCase() + ' due: ')); dd.appendChild(el('b','due' + (o ? ' over' : ''), uk(dn.due) + (o ? ' (overdue)' : '') + (dn.est ? ' (estimated)' : ''))); mid.appendChild(dd); }
+    top.appendChild(mid); card.appendChild(top);
+    if((c.history||[]).length > 1){
+      var pts = c.history.map(function(x){ return x.score; }), w = 220, hh = 36, st = w / (pts.length - 1);
+      var path = pts.map(function(v,i){ return (i ? 'L' : 'M') + (i*st).toFixed(1) + ' ' + (hh - 4 - (v/100)*(hh-8)).toFixed(1); }).join(' ');
+      var d = document.createElement('div'); d.className = 'hspark'; d.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + hh + '" width="' + w + '" height="' + hh + '"><path d="' + path + '" fill="none" stroke="#1f4e79" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="meta">Health over the last ' + pts.length + ' inspections</span>';
+      card.appendChild(d);
+    }
+    if((c.watch||[]).length){
+      var wt = el('div','hwatch'); wt.appendChild(el('div','hwh','What we are keeping an eye on'));
+      c.watch.forEach(function(w){ var r = el('div','hwi'); r.appendChild(el('b','',w.label)); r.appendChild(document.createTextNode(' — ' + w.why + (w.note ? ': ' + w.note : ''))); wt.appendChild(r); });
+      card.appendChild(wt);
+    } else card.appendChild(el('div','flag ok','Nothing flagged at the last inspection'));
+    list.appendChild(card);
   });
 }
 
@@ -472,6 +523,12 @@ function getPdf(r, btn){
 try{                                   // links from emails arrive with ?c=Company+name already filled in
   var pre = new URLSearchParams(window.location.search).get('c');
   if(pre){ $('co').value = pre.slice(0, 100); setTimeout(function(){ $('pin').focus(); }, 50); }
+  var hp = /(?:^|[#&])p=([0-9A-Za-z]{1,12})/.exec(window.location.hash || '');   // staff "open portal" button from the Control Room
+  if(pre && hp){
+    $('pin').value = hp[1];
+    try{ history.replaceState(null, '', window.location.pathname); }catch(e){}   // wipe the PIN from the address bar
+    setTimeout(function(){ login(); }, 80);
+  }
 }catch(e){}
 $('go').addEventListener('click', login);
 $('pin').addEventListener('keydown', function(e){ if(e.key === 'Enter') login(); });

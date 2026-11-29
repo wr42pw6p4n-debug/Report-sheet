@@ -1650,7 +1650,10 @@ function renderDueDates(){
   [['LOLER','📋 LOLER'],['Service','🛠️ Service'],['Inspection','🔍 Inspection']].forEach(([k,l])=>{
     if(counts[k]) sumLines.push(`${l} due: ${counts[k]}${overdue[k] ? ' ('+overdue[k]+' overdue)' : ''}`);
   });
-  alertSummary = {attention, title:`Key Engineering — ${attention} need attention`, body:sumLines.join('\n')};
+  const titleBits = [];   // the alert title now says WHAT needs attention, not just how many
+  if(counts.repairs) titleBits.push(`${counts.repairs} repair${counts.repairs===1?'':'s'}${urgentRepairs ? ' ('+urgentRepairs+' urgent)' : ''}`);
+  [['LOLER','LOLER'],['Service','service'],['Inspection','inspection']].forEach(([k,l])=>{ if(counts[k]) titleBits.push(`${counts[k]} ${l} due${overdue[k] ? ' ('+overdue[k]+' overdue)' : ''}`); });
+  alertSummary = {attention, title:`Key Engineering — ${titleBits.length ? titleBits.join(', ') : attention+' need attention'}`, body:sumLines.join('\n')};
   if(!alertAnnounced){ alertAnnounced = true; if(attention && alertWanted()) alertShow(alertSummary.title, alertSummary.body).catch(()=>{}); }
   try{ if(navigator.setAppBadge){ attention ? navigator.setAppBadge(attention) : navigator.clearAppBadge(); } }catch(e){}
   const total = attention + counts.done;

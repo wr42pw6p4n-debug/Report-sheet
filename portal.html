@@ -147,7 +147,8 @@ function login(){
   call({action:'list', customer:co, pin:pin}).then(function(r){
     if(!r.ok){ $('err').textContent = (r.j && r.j.error) || 'Something went wrong. Please try again.'; return; }
     creds = {customer:co, pin:pin}; data = r.j;
-    filter = (!(data.reports||[]).length && (data.certificates||[]).length) ? 'Load tests' : (!(data.reports||[]).length && (data.job_sheets||[]).length) ? 'Job sheets' : (!(data.reports||[]).length && (data.risk_assessments||[]).length) ? 'Risk assessments' : (!(data.reports||[]).length && (data.documents||[]).length) ? 'Documents' : 'All';
+    filter = (!(data.reports||[]).length && (data.certificates||[]).length) ? 'Load tests' : (!(data.reports||[]).length && (data.job_sheets||[]).length) ? 'Job sheets' : (!(data.reports||[]).length && (data.risk_assessments||[]).length) ? 'Risk assessments' : 'All';
+    if((data.quotes||[]).some(function(q){ return q.status === 'sent'; })) filter = 'Quotes';
     $('pin').value = '';
     $('loginView').style.display = 'none'; $('listView').style.display = '';
     $('who').textContent = data.customer;
@@ -170,8 +171,11 @@ function render(){
   if(jobs.length) types.push('Job sheets');
   var docs = (data && data.documents) || [];
   if(docs.length) types.push('Documents');
-  if(types.length > 2 || docs.length || certs.length || ras.length || jobs.length || types.indexOf('Crane history') > -1) types.forEach(function(t){
-    var b = el('button', t === filter ? 'on' : '', t === 'All' ? 'All (' + reps.length + ')' : t === 'Load tests' ? 'Load tests (' + certs.length + ')' : t === 'Risk assessments' ? 'Risk assessments (' + ras.length + ')' : t === 'Job sheets' ? 'Job sheets (' + jobs.length + ')' : t === 'Documents' ? 'Documents (' + docs.length + ')' : t); b.type = 'button';
+  var quotes = (data && data.quotes) || [];
+  var openQ = quotes.filter(function(q){ return q.status === 'sent'; }).length;
+  if(quotes.length) types.unshift('Quotes');
+  if(types.length > 2 || certs.length || ras.length || jobs.length || docs.length || quotes.length || types.indexOf('Crane history') > -1) types.forEach(function(t){
+    var b = el('button', t === filter ? 'on' : '', t === 'All' ? 'All (' + reps.length + ')' : t === 'Load tests' ? 'Load tests (' + certs.length + ')' : t === 'Risk assessments' ? 'Risk assessments (' + ras.length + ')' : t === 'Job sheets' ? 'Job sheets (' + jobs.length + ')' : t === 'Documents' ? 'Documents (' + docs.length + ')' : t === 'Quotes' ? 'Quotes' + (openQ ? ' (' + openQ + ' to approve)' : ' (' + quotes.length + ')') : t); b.type = 'button';
     b.addEventListener('click', function(){ filter = t; render(); });
     tabs.appendChild(b);
   });
@@ -181,6 +185,7 @@ function render(){
   if(filter === 'Crane history'){ renderCranes(reps, list); return; }
   if(filter === 'Job sheets'){ renderJobs(jobs, list); return; }
   if(filter === 'Documents'){ renderDocs(docs, list); return; }
+  if(filter === 'Quotes'){ renderQuotes(quotes, list); return; }
   var shown = reps.filter(function(r){ return filter === 'All' || r.visit_type === filter; });
   if(!shown.length){ list.appendChild(el('div','empty','No reports to show yet.')); return; }
   shown.forEach(function(r){
@@ -273,6 +278,81 @@ function showHistory(name, btn){
     window.scrollTo(0, 0);
   }).catch(function(){ alert('No connection. Please try again.'); })
   .then(function(){ btn.disabled = false; btn.textContent = old; bump(); });
+}
+function gbp(n){ return '£' + (Math.round((+n || 0) * 100) / 100).toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function renderDocs(docs, list){
+  if(!docs.length){ list.appendChild(el('div','empty','No documents to show yet.')); return; }
+  docs.forEach(function(d){
+    var card = el('div','rep'), r1 = el('div','r1'), left = el('div');
+    left.appendChild(el('span','date', uk(d.created_at) || ''));
+    left.appendChild(el('span','chip Load','Document'));
+    r1.appendChild(left); card.appendChild(r1);
+    card.appendChild(el('div','meta', d.filename));
+    if(d.note) card.appendChild(el('div','meta', d.note));
+    var act = el('div','act'), b = el('button','btn small','Open'); b.type = 'button';
+    b.addEventListener('click', function(){
+      var w = null; try{ w = window.open('', '_blank'); }catch(e){}
+      var old = b.textContent; b.disabled = true; b.textContent = 'Preparing…';
+      call({action:'doc', customer:creds.customer, pin:creds.pin, doc_id:d.id}).then(function(r){
+        if(!r.ok || !r.j.url){ if(w) w.close(); alert((r.j && r.j.error) || 'Could not open that file.'); return; }
+        if(w){ w.location.href = r.j.url; } else { window.location.href = r.j.url; }
+      }).catch(function(){ if(w) w.close(); alert('No connection. Please try again.'); })
+      .then(function(){ b.disabled = false; b.textContent = old; bump(); });
+    });
+    act.appendChild(b); card.appendChild(act); list.appendChild(card);
+  });
+}
+function renderQuotes(quotes, list){
+  if(!quotes.length){ list.appendChild(el('div','empty','No quotations to show.')); return; }
+  quotes.forEach(function(q){
+    var card = el('div','rep'), r1 = el('div','r1'), left = el('div');
+    left.appendChild(el('span','date', uk(q.sent_at) || ''));
+    var lbl = q.status === 'approved' ? 'Approved' : q.status === 'declined' ? 'Declined' : 'Awaiting your answer';
+    left.appendChild(el('span','chip ' + (q.status === 'sent' ? 'LOLER' : 'Load'), lbl));
+    r1.appendChild(left); r1.appendChild(el('div','meta', q.ref)); card.appendChild(r1);
+    if(q.title) card.appendChild(el('div','meta', q.title));
+    var t = document.createElement('table'); t.style.cssText = 'width:100%;border-collapse:collapse;margin:8px 0;font-size:14px';
+    (Array.isArray(q.lines) ? q.lines : []).forEach(function(l){
+      var tr = document.createElement('tr'); tr.style.borderBottom = '1px solid #ddd';
+      var a = document.createElement('td'); a.style.padding = '6px 4px';
+      a.appendChild(el('b','', [l.crane, l.label].filter(Boolean).join(' – ')));
+      if(l.note){ a.appendChild(document.createElement('br')); a.appendChild(document.createTextNode(l.note)); }
+      var b = document.createElement('td'); b.style.cssText = 'text-align:right;white-space:nowrap;padding:6px 4px'; b.textContent = gbp(l.price);
+      tr.appendChild(a); tr.appendChild(b); t.appendChild(tr);
+    });
+    [['Subtotal', q.subtotal], ['VAT', q.vat], ['Total', q.total]].forEach(function(p, i){
+      var tr = document.createElement('tr'); var a = document.createElement('td'); a.style.cssText = 'text-align:right;padding:4px'; a.textContent = p[0];
+      var b = document.createElement('td'); b.style.cssText = 'text-align:right;padding:4px;font-weight:' + (i === 2 ? '700' : '400'); b.textContent = gbp(p[1]);
+      tr.appendChild(a); tr.appendChild(b); t.appendChild(tr);
+    });
+    card.appendChild(t);
+    if(q.status === 'sent'){
+      var nm = document.createElement('input'); nm.type = 'text'; nm.maxLength = 80; nm.placeholder = 'Your name'; nm.style.cssText = 'width:100%;padding:10px;margin:4px 0;border:1.5px solid #ccc;border-radius:8px;font-size:16px';
+      var nt = document.createElement('input'); nt.type = 'text'; nt.maxLength = 500; nt.placeholder = 'Comment or order number (optional)'; nt.style.cssText = nm.style.cssText;
+      var er = el('p','err',''); er.setAttribute('role','alert');
+      var act = el('div','act');
+      var ok = el('button','btn small','Approve quotation'); ok.type = 'button';
+      var no = el('button','btn ghost small','Decline'); no.type = 'button';
+      function decide(dec){
+        er.textContent = '';
+        if(nm.value.trim().length < 2){ er.textContent = 'Please type your name first.'; return; }
+        if(!confirm((dec === 'approve' ? 'Approve ' : 'Decline ') + q.ref + ' (' + gbp(q.total) + ')?')) return;
+        ok.disabled = no.disabled = true;
+        call({action:'quote_decide', customer:creds.customer, pin:creds.pin, quote_id:q.id, decision:dec, name:nm.value.trim(), note:nt.value.trim()}).then(function(r){
+          if(!r.ok){ er.textContent = (r.j && r.j.error) || 'Could not send. Please call Key Engineering.'; ok.disabled = no.disabled = false; return; }
+          q.status = r.j.status; q.decided_by = nm.value.trim(); q.decided_at = new Date().toISOString(); q.decision_note = nt.value.trim(); render();
+        }).catch(function(){ er.textContent = 'No connection. Please try again.'; ok.disabled = no.disabled = false; })
+        .then(function(){ bump(); });
+      }
+      ok.addEventListener('click', function(){ decide('approve'); });
+      no.addEventListener('click', function(){ decide('decline'); });
+      act.appendChild(ok); act.appendChild(no);
+      card.appendChild(nm); card.appendChild(nt); card.appendChild(act); card.appendChild(er);
+    } else {
+      card.appendChild(el('div','meta', (q.status === 'approved' ? 'Approved' : 'Declined') + ' by ' + (q.decided_by || '') + ' on ' + uk(q.decided_at) + (q.decision_note ? ' — ' + q.decision_note : '')));
+    }
+    list.appendChild(card);
+  });
 }
 function renderJobs(jobs, list){
   if(!jobs.length){ list.appendChild(el('div','empty','No completed job sheets to show yet.')); return; }
@@ -378,32 +458,6 @@ function drawCert(c){
 $('certClose').addEventListener('click', function(){ $('certOv').style.display = 'none'; });
 $('certPrint').addEventListener('click', function(){ document.body.classList.add('printing'); window.print(); setTimeout(function(){ document.body.classList.remove('printing'); }, 500); });
 
-function fileSize(n){ n = +n || 0; return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n ? n + ' B' : ''; }
-function renderDocs(docs, list){
-  list.appendChild(el('div','meta','Documents and photos Key Engineering have shared with you.'));
-  if(!docs.length){ list.appendChild(el('div','empty','Nothing has been shared with you yet.')); return; }
-  docs.forEach(function(d){
-    var card = el('div','rep'), r1 = el('div','r1'), left = el('div');
-    left.appendChild(el('span','date', uk((d.created_at || '').slice(0, 10)) || ''));
-    left.appendChild(el('span','chip', /^image\//.test(d.mime || '') ? 'Photo' : 'Document'));
-    r1.appendChild(left); var sz = fileSize(d.size); if(sz) r1.appendChild(el('div','meta', sz)); card.appendChild(r1);
-    var m = el('div','meta'); m.appendChild(el('b','', d.filename || 'File')); card.appendChild(m);
-    if(d.note) card.appendChild(el('div','meta', d.note));
-    var act = el('div','act'), b = el('button','btn small','Open / download'); b.type = 'button';
-    b.addEventListener('click', function(){ getDoc(d, b); });
-    act.appendChild(b); card.appendChild(act); list.appendChild(card);
-  });
-}
-function getDoc(d, btn){
-  if(!creds) return;
-  var w = null; try{ w = window.open('', '_blank'); }catch(e){}
-  var old = btn.textContent; btn.disabled = true; btn.textContent = 'Preparing…';
-  call({action:'doc', customer:creds.customer, pin:creds.pin, doc_id:d.id}).then(function(x){
-    if(!x.ok || !x.j.url){ if(w) w.close(); alert((x.j && x.j.error) || 'Could not open that file.'); return; }
-    if(w){ w.location.href = x.j.url; } else { window.location.href = x.j.url; }
-  }).catch(function(){ if(w) w.close(); alert('No connection. Please try again.'); })
-  .then(function(){ btn.disabled = false; btn.textContent = old; bump(); });
-}
 function getPdf(r, btn){
   if(!creds) return;
   var w = null; try{ w = window.open('', '_blank'); }catch(e){}   // opened now so iPads don't block it
@@ -418,12 +472,6 @@ function getPdf(r, btn){
 try{                                   // links from emails arrive with ?c=Company+name already filled in
   var pre = new URLSearchParams(window.location.search).get('c');
   if(pre){ $('co').value = pre.slice(0, 100); setTimeout(function(){ $('pin').focus(); }, 50); }
-  var hp = /(?:^|[#&])p=([0-9A-Za-z]{1,12})/.exec(window.location.hash || '');   // staff "open portal" button from the Control Room
-  if(pre && hp){
-    $('pin').value = hp[1];
-    try{ history.replaceState(null, '', window.location.pathname); }catch(e){}   // wipe the PIN from the address bar
-    setTimeout(function(){ login(); }, 80);
-  }
 }catch(e){}
 $('go').addEventListener('click', login);
 $('pin').addEventListener('keydown', function(e){ if(e.key === 'Enter') login(); });

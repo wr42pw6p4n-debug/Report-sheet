@@ -334,12 +334,34 @@ function showHistory(name, btn){
   .then(function(){ btn.disabled = false; btn.textContent = old; bump(); });
 }
 function gbp(n){ return '£' + (Math.round((+n || 0) * 100) / 100).toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2}); }
-var eqQuery = '';
+var eqQuery = '', eqFilter = 'all', eqShown = 400;
+var COLOURS = {red:'#d81e2c',blue:'#1d5fd1',green:'#1c9c4a',yellow:'#f2d000',orange:'#e08a1c',brown:'#965519',white:'#ffffff',black:'#111111',purple:'#7a3fb0',pink:'#e86aa6',grey:'#888888',gray:'#888888'};
+function escH(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function eqCls(st){ return st === 'ND' ? 'g' : st === 'NF' ? 'y' : (st === 'SDR' || st === 'Removed') ? 'r' : st === 'OBS' ? 'o' : ''; }
+function eqCss(){ return 'table.reg{border-collapse:collapse;width:100%;font-size:12px}table.reg th{background:#1b2a41;color:#fff;font-size:10.5px;text-align:center;padding:6px 5px;border:1px solid #0e1726;line-height:1.2}table.reg td{border:1px solid #8a929c;padding:4px 6px;text-align:center;vertical-align:middle}table.reg td.l{text-align:left}table.reg td.g{background:#00b050;color:#fff;font-weight:700}table.reg td.y{background:#ff0;color:#111;font-weight:700}table.reg td.r{background:#f00;color:#fff;font-weight:700}table.reg td.o{background:#ffc000;color:#111;font-weight:700}'; }
+function eqRowsHtml(rows){
+  return rows.map(function(e){
+    var c = eqCls(e.status), sf = e.safe || 'Yes';
+    var hist = (e.history || []).map(function(h){ return '<div style="font-size:11px;color:#444;text-align:left">🔧 ' + escH(uk(h.date)) + ' ' + escH(h.type) + ': ' + escH(h.text) + '</div>'; }).join('');
+    return '<tr><td class="' + c + '">' + escH(e.id_no || e.ref) + '</td><td>' + escH(e.le_no && e.le_no !== e.ref ? e.le_no : (e.le_no || '')) + '</td><td class="l">' + escH(e.description) + hist + '</td><td>' + escH(e.swl) + '</td><td>' + escH(e.last_exam) + '</td><td>' + escH(e.manufactured) + '</td><td>' + escH(e.next_exam) + '</td><td>' + escH(e.location) + '</td><td class="' + c + '">' + escH(e.status || 'ND') + '</td><td class="' + (sf === 'Yes' ? 'g' : 'r') + '">' + escH(sf) + '</td></tr>';
+  }).join('');
+}
+var EQ_HEAD = '<tr><th>Identification number</th><th>LE number</th><th>Description</th><th>WLL / SWL</th><th>Date of last thorough examination</th><th>Date of manufacture</th><th>Next thorough examination</th><th>Location</th><th>Status</th><th>Safe to use</th></tr>';
+function printRegister(equip){
+  var w = null; try{ w = window.open('', '_blank'); }catch(e){}
+  if(!w){ alert('Please allow pop-ups to open the register.'); return; }
+  var col = ''; equip.some(function(e){ if(e.colour){ col = e.colour; return true; } return false; });
+  var hex = COLOURS[String(col).toLowerCase()] || '';
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Report of Thorough Examination</title><style>@page{size:A4 landscape;margin:10mm}body{font:12px/1.35 Arial,sans-serif;color:#1a2027;margin:14px}h1{font-size:17px;margin:0}.top{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #1b2a41;padding-bottom:8px;margin-bottom:8px}.box{border:1px solid #8a929c;padding:5px 8px;margin-bottom:8px;display:flex;gap:18px;flex-wrap:wrap;align-items:center}.dot{display:inline-block;width:13px;height:13px;border-radius:50%;border:1px solid #666;vertical-align:-2px;margin-right:4px}button{padding:10px 18px;font-size:15px;margin-bottom:10px}' + eqCss() + '@media print{button{display:none}}</style></head><body><button onclick="window.print()">Print / save as PDF</button><div class="top"><div><h1>Report of Thorough Examination</h1><div>This register meets the requirements of schedule 1 of regulation 10 of LOLER 1998</div></div><div style="text-align:right"><b>Key Engineering (Chesterfield) Ltd</b><br>The Bungalow, Unstone, Dronfield, S18 4DQ<br>01246 413524</div></div><div class="box"><span><b>Customer:</b> ' + escH(creds.customer) + '</span><span><b>Items:</b> ' + equip.length + '</span><span><b>Printed:</b> ' + escH(new Date().toLocaleDateString('en-GB')) + '</span>' + (col ? '<span><b>Colour code:</b> ' + (hex ? '<span class="dot" style="background:' + hex + '"></span>' : '') + escH(col) + '</span>' : '') + '<span>ND no defect (green) · SDR see defect report (red) · NF not found (yellow) · OBS observation</span></div><table class="reg"><thead>' + EQ_HEAD + '</thead><tbody>' + eqRowsHtml(equip) + '</tbody></table></body></html>');
+  w.document.close();
+}
 function renderEquip(equip, files, list){
   if(files && files.length){
-    var fc = el('div','rep'); fc.appendChild(el('div','meta','Thorough examination, defect and repair reports'));
-    files.slice(0,12).forEach(function(f){
-      var b = el('button','btn small', f.replace(/\.pdf$/i,'').replace(/_/g,' ')); b.type = 'button'; b.style.margin = '4px 6px 0 0';
+    var fc = el('div','rep'); fc.appendChild(el('div','meta','Thorough examination (LOLER) certificates, defect reports and repair reports'));
+    var kind = function(f){ return /Thorough/i.test(f) ? '✔ LOLER certificate' : /Defect/i.test(f) ? '⚠ Defect report' : /Repairs/i.test(f) ? '🔧 Repairs report' : '📄'; };
+    var dt = function(f){ var m = f.match(/(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+    files.slice().sort(function(a,b){ var x = (a.match(/\d{4}-\d{2}-\d{2}/)||[''])[0], y = (b.match(/\d{4}-\d{2}-\d{2}/)||[''])[0]; return y < x ? -1 : y > x ? 1 : 0; }).forEach(function(f){
+      var b = el('button','btn small', kind(f) + ' ' + dt(f)); b.type = 'button'; b.style.margin = '6px 6px 0 0';
       b.addEventListener('click', function(){
         var w = null; try{ w = window.open('', '_blank'); }catch(e){}
         call({action:'le_pdf', customer:creds.customer, pin:creds.pin, file:f}).then(function(r){
@@ -352,32 +374,43 @@ function renderEquip(equip, files, list){
     list.appendChild(fc);
   }
   var bad = equip.filter(function(e){ return e.status && e.status !== 'ND'; }).length;
-  var sum = el('div','meta', equip.length + ' items on your register' + (bad ? ' · ' + bad + ' not in service / removed / not found' : ''));
-  sum.style.margin = '6px 2px';
+  var sum = el('div','meta', equip.length + ' items on your register' + (bad ? ' · ' + bad + ' not in service / removed / not found / defect' : ''));
+  sum.style.margin = '8px 2px 4px';
   list.appendChild(sum);
-  var q = document.createElement('input'); q.type = 'search'; q.placeholder = 'Search by number, LE number, description or location'; q.value = eqQuery;
-  q.style.cssText = 'width:100%;padding:10px;margin:4px 0 8px;border:1.5px solid #ccc;border-radius:8px;font-size:16px';
-  list.appendChild(q);
+  var pb = el('button','btn small','🖨 Print / save LOLER register as PDF'); pb.type = 'button'; pb.style.margin = '2px 0 8px';
+  pb.addEventListener('click', function(){ printRegister(equip); });
+  list.appendChild(pb);
+  var bar = el('div',''); bar.style.cssText = 'position:sticky;top:0;z-index:30;background:#fff;padding:8px 0 6px;border-bottom:2px solid #1b2a41;margin-bottom:8px';
+  var q = document.createElement('input'); q.type = 'search'; q.placeholder = 'Search by ID, LE number, description or location'; q.value = eqQuery;
+  q.style.cssText = 'width:100%;padding:10px;border:1.5px solid #999;border-radius:8px;font-size:16px;box-sizing:border-box';
+  bar.appendChild(q);
+  var fb = el('div',''); fb.style.marginTop = '6px';
+  [['all','All'],['ok','In service'],['bad','Needs attention']].forEach(function(x){
+    var b = el('button','btn small', x[1]); b.type = 'button'; b.style.margin = '0 6px 0 0'; b.style.opacity = eqFilter === x[0] ? '1' : '.55';
+    b.addEventListener('click', function(){ eqFilter = x[0]; eqShown = 400; Array.prototype.forEach.call(fb.children, function(c){ c.style.opacity = '.55'; }); b.style.opacity = '1'; draw(); });
+    fb.appendChild(b);
+  });
+  bar.appendChild(fb); list.appendChild(bar);
+  var st = document.createElement('style'); st.textContent = eqCss() + '.eqwrap{overflow-x:auto;border:1px solid #6b7480;border-radius:6px;background:#fff}.eqwrap table{min-width:760px}'; list.appendChild(st);
   var holder = el('div',''); list.appendChild(holder);
   function draw(){
-    holder.innerHTML = '';
     var t = eqQuery.trim().toLowerCase();
-    var rows = equip.filter(function(e){ return !t || [e.ref, e.id_no, e.le_no, e.description, e.location, e.swl].join(' ').toLowerCase().indexOf(t) >= 0; });
-    if(!rows.length){ holder.appendChild(el('div','empty','Nothing matches that.')); return; }
-    rows.slice(0, 60).forEach(function(e){
-      var c = el('div','rep'), r1 = el('div','r1'), left = el('div');
-      left.appendChild(el('span','date', e.ref + (e.le_no && e.le_no !== e.ref ? ' · ' + e.le_no : '')));
-      var st = e.status === 'ND' ? 'In service' : e.status === 'Removed' ? 'Removed from service' : e.status === 'NF' ? 'Not found' : e.status === 'SDR' ? 'See defect report' : e.status;
-      left.appendChild(el('span','chip ' + (e.status === 'ND' ? 'Load' : 'LOLER'), st));
-      r1.appendChild(left); c.appendChild(r1);
-      c.appendChild(el('div','meta', e.description + (e.swl ? ' · ' + e.swl : '')));
-      c.appendChild(el('div','meta', (e.location ? 'Location: ' + e.location + ' · ' : '') + 'Last exam: ' + (e.last_exam || '—') + ' · Next due: ' + (e.next_exam || '—')));
-      (e.history || []).forEach(function(h){ c.appendChild(el('div','meta', '🔧 ' + uk(h.date) + ' ' + h.type + ': ' + h.text)); });
-      holder.appendChild(c);
+    var rows = equip.filter(function(e){
+      if(eqFilter === 'ok' && e.status !== 'ND') return false;
+      if(eqFilter === 'bad' && e.status === 'ND') return false;
+      return !t || [e.ref, e.id_no, e.le_no, e.description, e.location, e.swl, e.colour].join(' ').toLowerCase().indexOf(t) >= 0;
     });
-    if(rows.length > 60) holder.appendChild(el('div','meta','Showing 60 of ' + rows.length + ' — search to narrow it down.'));
+    if(!rows.length){ holder.innerHTML = ''; holder.appendChild(el('div','empty','Nothing matches that.')); return; }
+    holder.innerHTML = '<div class="eqwrap"><table class="reg"><thead>' + EQ_HEAD + '</thead><tbody>' + eqRowsHtml(rows.slice(0, eqShown)) + '</tbody></table></div>';
+    var col = ''; equip.some(function(e){ if(e.colour){ col = e.colour; return true; } return false; });
+    if(col){ var hx = COLOURS[String(col).toLowerCase()] || '#ccc'; var m = el('div','meta','Colour code for this inspection: ' + col); m.style.marginTop = '6px'; var d = document.createElement('span'); d.style.cssText = 'display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #666;margin-right:6px;background:' + hx; m.insertBefore(d, m.firstChild); holder.appendChild(m); }
+    if(rows.length > eqShown){
+      var more = el('button','btn small','Show more (' + (rows.length - eqShown) + ' left)'); more.type = 'button'; more.style.marginTop = '8px';
+      more.addEventListener('click', function(){ eqShown += 400; draw(); });
+      holder.appendChild(more);
+    }
   }
-  q.addEventListener('input', function(){ eqQuery = q.value; draw(); });
+  q.addEventListener('input', function(){ eqQuery = q.value; eqShown = 400; draw(); });
   draw();
 }
 function renderDocs(docs, list){

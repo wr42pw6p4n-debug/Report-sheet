@@ -109,6 +109,7 @@
       <button class="btn" id="vSend" type="button">Send request</button> <button class="btn ghost" id="vCancel" type="button">Cancel</button>
       <p class="err" id="vErr" role="alert"></p>
     </div>
+    <div id="reqBox"></div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
   </section>
@@ -120,9 +121,10 @@
 (function(){
 'use strict';
 var API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal';
+var REQ_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-requests';
 var HEALTH_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-health';
 var KEY = 'sb_publishable_FsyUdlUOTgA51pkAy5pNiA_AsHqq6Ed';
-var creds = null, data = null, filter = 'All', idle = null, health = null;
+var creds = null, data = null, filter = 'All', idle = null, health = null, reqs = [];
 var $ = function(id){ return document.getElementById(id); };
 
 function el(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
@@ -140,7 +142,7 @@ function bump(){
 ['click','keydown','touchstart','scroll'].forEach(function(ev){ document.addEventListener(ev, bump, {passive:true}); });
 
 function signOut(){
-  creds = null; data = null; filter = 'All'; health = null;
+  creds = null; data = null; filter = 'All'; health = null; reqs = []; $('reqBox').textContent = '';
   $('visitForm').style.display = 'none'; $('vDone').textContent = ''; visitReset();
   $('pin').value = ''; $('err').textContent = '';
   $('listView').style.display = 'none'; $('loginView').style.display = '';
@@ -164,11 +166,35 @@ function login(){
     health = null;
     fetch(HEALTH_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:co, pin:pin})})
       .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.cranes && creds){ health = j; render(); } }).catch(function(){});   // an extra: never stops the reports loading
-    bump(); render();
+    bump(); render(); loadReqs();
   }).catch(function(){ $('err').textContent = 'No connection. Please check your signal and try again.'; })
   .then(function(){ b.disabled = false; b.textContent = 'View my reports'; });
 }
 
+function loadReqs(){
+  if(!creds) return Promise.resolve();
+  return fetch(REQ_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin})})
+    .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.requests && creds){ reqs = j.requests; drawReqs(); } }).catch(function(){});   // an extra: never stops the reports loading
+}
+function drawReqs(){
+  var box = $('reqBox'); box.textContent = '';
+  var live = reqs.filter(function(r){ return r.stage !== 'cancelled' || (Date.now() - new Date(r.sent_at).getTime()) < 7*864e5; }).slice(0, 5);
+  if(!live.length) return;
+  var card = el('div','card'); card.style.marginBottom = '12px';
+  card.appendChild(el('h3','','Your visit requests')); card.firstChild.style.margin = '0 0 8px';
+  var L = {received:['\u2709\ufe0f Received','We have your request and the office will be in touch.'], seen:['\u{1F440} Seen by the office','We will be in touch to arrange it.'], booked:['\u{1F4C5} Booked in','It is in our diary and waiting to be given to an engineer. We will confirm the date with you.'], issued:['\u2705 Issued to an engineer','Our engineer has been given the job.'], done:['\u2714 Completed',''], cancelled:['Cancelled','Please call us if this is not right.']};
+  live.forEach(function(r){
+    var row = el('div','rep'); row.style.margin = '0 0 8px';
+    var l = L[r.stage] || L.received, r1 = el('div','r1'), left = el('div');
+    left.appendChild(el('span','date', l[0])); r1.appendChild(left);
+    r1.appendChild(el('div','meta', 'Sent ' + uk(r.sent_at) + (r.at && r.stage !== 'received' && r.stage !== 'seen' ? '  \u00b7  ' + (r.stage === 'booked' ? 'booked ' : r.stage === 'issued' ? 'issued ' : r.stage === 'done' ? 'completed ' : '') + uk(r.at) : '')));
+    row.appendChild(r1);
+    var what = [r.equipment, r.message].filter(Boolean).join(' \u2014 '); if(what) row.appendChild(el('div','meta', what));
+    if(l[1]) row.appendChild(el('div','meta', l[1]));
+    card.appendChild(row);
+  });
+  box.appendChild(card);
+}
 function render(){
   var reps = (data && data.reports) || [];
   var types = ['All'];
@@ -631,7 +657,7 @@ $('vSend').addEventListener('click', function(){
         contact_name:$('vName').value.trim(), phone:ph, email:em, preferred_date:$('vDate').value.trim()}).then(function(r){
     if(!r.ok){ $('vErr').textContent = (r.j && r.j.error) || 'Could not send. Please call Key Engineering.'; return; }
     $('visitForm').style.display = 'none'; visitReset();
-    $('vDone').textContent = 'Request sent \u2014 we will be in touch.';
+    $('vDone').textContent = 'Request received \u2014 thank you. You can follow it under \u201cYour visit requests\u201d below.'; loadReqs();
   }).catch(function(){ $('vErr').textContent = 'No connection. Please try again.'; })
   .then(function(){ b.disabled = false; b.textContent = 'Send request'; bump(); });
 });

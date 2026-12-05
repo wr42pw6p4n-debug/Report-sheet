@@ -101,7 +101,7 @@
       <h3 style="margin:0 0 4px;">Request a visit</h3>
       <p class="note" style="margin:0 0 14px;">Tell us what you need and we'll get back to you to arrange it.</p>
       <div class="field"><label for="vMsg">What do you need?</label><textarea id="vMsg" rows="4" maxlength="1000"></textarea></div>
-      <div class="field"><label for="vCrane">Crane / equipment (optional)</label><input type="text" id="vCrane" maxlength="60"></div>
+      <div class="field"><label for="vCrane">Equipment (optional)</label><input type="text" id="vCrane" maxlength="60"></div>
       <div class="field"><label for="vName">Your name</label><input type="text" id="vName" maxlength="100" autocomplete="name"></div>
       <div class="field"><label for="vPhone">Phone</label><input type="text" id="vPhone" maxlength="40" inputmode="tel" autocomplete="tel"></div>
       <div class="field"><label for="vEmail">Email (optional)</label><input type="text" id="vEmail" maxlength="120" inputmode="email" autocomplete="email"></div>
@@ -180,7 +180,7 @@ function render(){
   if(ras.length) types.push('Risk assessments');
   var hcranes = (health && health.cranes || []).filter(function(c){ return c.score != null; });
   if(hcranes.length) types.push('Crane health');
-  if(reps.some(function(r){ return r.crane_no; })) types.push('Crane history');
+  if(reps.some(function(r){ return r.crane_no; })) types.push('Equipment history');
   var jobs = (data && data.job_sheets) || [];
   if(jobs.length) types.push('Job sheets');
   var docs = (data && data.documents) || [];
@@ -190,7 +190,7 @@ function render(){
   var quotes = (data && data.quotes) || [];
   var openQ = quotes.filter(function(q){ return q.status === 'sent'; }).length;
   if(quotes.length) types.unshift('Quotes');
-  if(types.length > 2 || certs.length || ras.length || jobs.length || equip.length || docs.length || quotes.length || types.indexOf('Crane history') > -1) types.forEach(function(t){
+  if(types.length > 2 || certs.length || ras.length || jobs.length || equip.length || docs.length || quotes.length || types.indexOf('Equipment history') > -1) types.forEach(function(t){
     var b = el('button', t === filter ? 'on' : '', t === 'All' ? 'All (' + reps.length + ')' : t === 'Load tests' ? 'Load tests (' + certs.length + ')' : t === 'Risk assessments' ? 'Risk assessments (' + ras.length + ')' : t === 'Job sheets' ? 'Job sheets (' + jobs.length + ')' : t === 'Crane health' ? 'Crane health (' + hcranes.length + ')' : t === 'Documents' ? 'Documents (' + docs.length + ')' : t === 'Lifting equipment' ? 'Lifting equipment (' + equip.length + ')' : t === 'Quotes' ? 'Quotes' + (openQ ? ' (' + openQ + ' to approve)' : ' (' + quotes.length + ')') : t); b.type = 'button';
     b.addEventListener('click', function(){ filter = t; render(); });
     tabs.appendChild(b);
@@ -199,7 +199,7 @@ function render(){
   if(filter === 'Load tests'){ renderCerts(certs, list); return; }
   if(filter === 'Risk assessments'){ renderRas(ras, list); return; }
   if(filter === 'Crane health'){ renderHealth(health, list); return; }
-  if(filter === 'Crane history'){ renderCranes(reps, list); return; }
+  if(filter === 'Equipment history'){ renderCranes(reps, list); return; }
   if(filter === 'Job sheets'){ renderJobs(jobs, list); return; }
   if(filter === 'Documents'){ renderDocs(docs, list); return; }
   if(filter === 'Lifting equipment'){ renderEquip(equip, leFiles, list); return; }
@@ -217,7 +217,7 @@ function render(){
     c.appendChild(r1);
     var m = el('div','meta');
     var bits = [];
-    if(r.crane_no) bits.push(['Crane / equipment', r.crane_no]);
+    if(r.crane_no) bits.push(['Equipment no.', r.crane_no]);
     if(r.id_no) bits.push(['ID', r.id_no]);
     if(r.site) bits.push(['Site', r.site]);
     if(r.engineer) bits.push(['Engineer', r.engineer]);
@@ -545,7 +545,7 @@ function renderCerts(certs, list){
     left.appendChild(el('span','chip Load', c.test_type === 'jib' ? 'Swing jib load test' : 'Crane beam load test'));
     r1.appendChild(left); r1.appendChild(el('div','meta', c.cert_no)); card.appendChild(r1);
     var m = el('div','meta'), bits = [];
-    if(c.equip) bits.push(['Crane / equipment', c.equip]);
+    if(c.equip) bits.push(['Equipment no.', c.equip]);
     if(c.site) bits.push(['Site', c.site]);
     if(c.location) bits.push(['Location', c.location]);
     if(c.swl) bits.push(['SWL', c.swl + ' kg']);

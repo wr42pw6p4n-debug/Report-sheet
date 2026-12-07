@@ -182,14 +182,15 @@ function drawReqs(){
   if(!live.length) return;
   var card = el('div','card'); card.style.marginBottom = '12px';
   card.appendChild(el('h3','','Your visit requests')); card.firstChild.style.margin = '0 0 8px';
-  var L = {received:['\u2709\ufe0f Received','We have your request and the office will be in touch.'], seen:['\u{1F440} Seen by the office','We will be in touch to arrange it.'], booked:['\u{1F4C5} Booked in','It is in our diary and waiting to be given to an engineer. We will confirm the date with you.'], issued:['\u2705 Issued to an engineer','Our engineer has been given the job.'], done:['\u2714 Completed',''], cancelled:['Cancelled','Please call us if this is not right.']};
+  var L = {received:['\u2709\ufe0f Received','We have your request and the office will be in touch.'], seen:['\u{1F440} Seen by the office','We will be in touch to arrange it.'], booked:['\u{1F4C5} Booked in','It is in our diary and waiting to be given to an engineer. We will confirm the date with you.'], issued:['\u2705 Issued to an engineer','Our engineer has been given the job and will confirm.'], accepted:['\u2705 Booked in with our engineer','Our engineer has confirmed the job.'], done:['\u2714 Completed',''], cancelled:['Cancelled','Please call us if this is not right.']};
   live.forEach(function(r){
     var row = el('div','rep'); row.style.margin = '0 0 8px';
     var l = L[r.stage] || L.received, r1 = el('div','r1'), left = el('div');
     left.appendChild(el('span','date', l[0])); r1.appendChild(left);
-    r1.appendChild(el('div','meta', 'Sent ' + uk(r.sent_at) + (r.at && r.stage !== 'received' && r.stage !== 'seen' ? '  \u00b7  ' + (r.stage === 'booked' ? 'booked ' : r.stage === 'issued' ? 'issued ' : r.stage === 'done' ? 'completed ' : '') + uk(r.at) : '')));
+    r1.appendChild(el('div','meta', 'Sent ' + uk(r.sent_at) + (r.at && r.stage !== 'received' && r.stage !== 'seen' ? '  \u00b7  ' + (r.stage === 'booked' ? 'booked ' : r.stage === 'issued' ? 'issued ' : r.stage === 'accepted' ? 'confirmed ' : r.stage === 'done' ? 'completed ' : '') + uk(r.at) : '')));
     row.appendChild(r1);
     var what = [r.equipment, r.message].filter(Boolean).join(' \u2014 '); if(what) row.appendChild(el('div','meta', what));
+    if(r.planned_date && (r.stage === 'booked' || r.stage === 'issued' || r.stage === 'accepted')){ var pd = el('div','meta'); pd.appendChild(document.createTextNode('Planned date: ')); pd.appendChild(el('b','',uk(r.planned_date))); row.appendChild(pd); }
     if(l[1]) row.appendChild(el('div','meta', l[1]));
     card.appendChild(row);
   });
@@ -568,7 +569,7 @@ function renderCerts(certs, list){
   certs.forEach(function(c){
     var card = el('div','rep'), r1 = el('div','r1'), left = el('div');
     left.appendChild(el('span','date', uk(c.test_date) || 'Undated'));
-    left.appendChild(el('span','chip Load', c.test_type === 'jib' ? 'Swing jib load test' : 'Crane beam load test'));
+    left.appendChild(el('span','chip Load', c.test_type === 'jib' ? 'Swing jib load test' : c.test_type === 'tool' ? 'Tool / attachment load test' : 'Crane beam load test'));
     r1.appendChild(left); r1.appendChild(el('div','meta', c.cert_no)); card.appendChild(r1);
     var m = el('div','meta'), bits = [];
     if(c.equip) bits.push(['Equipment no.', c.equip]);
@@ -597,17 +598,22 @@ function drawCert(c){
   var r = c.results || {}, body = $('certBody'); body.textContent = '';
   function f(n){ return String(Math.round((+n || 0) * 100) / 100); }
   body.appendChild(el('h3','','Certificate of Load Test ' + (c.certNo || '')));
-  body.appendChild(el('div','meta', c.testType === 'jib' ? 'Swing Jib Load Test' : 'Overhead Crane Beam Load Test'));
+  body.appendChild(el('div','meta', c.testType === 'tool' ? (((c.tool && c.tool.type) || 'Tool / attachment') + ' Load Test') : c.testType === 'jib' ? 'Swing Jib Load Test' : 'Overhead Crane Beam Load Test'));
   var info = el('div','meta');
-  [['Customer', c.customer], ['Site', c.site], ['Location', c.location], ['Equipment / jib ref', c.equip], ['Date of test', uk(c.date)], ['Engineer', c.engineer]].forEach(function(p){
+  [['Customer', c.customer], ['Site', c.site], ['Location', c.location], [c.testType === 'tool' ? 'Tool / equipment ref' : 'Equipment / jib ref', c.equip], ['Date of test', uk(c.date)], ['Engineer', c.engineer]].forEach(function(p){
     if(!p[1]) return; var d = el('div'); d.appendChild(document.createTextNode(p[0] + ': ')); d.appendChild(el('b','',p[1])); info.appendChild(d);
   });
   body.appendChild(info);
+  var T = c.tool, isTool = c.testType === 'tool' && T;
   var t = document.createElement('table');
-  [[c.testType === 'jib' ? 'Jib length' : 'Beam length', f(r.beam) + ' mm'], ['Datum - no load', f(r.noLoad) + ' mm'], ['Datum - with load', f(r.withLoad) + ' mm'], ['Datum - after test', f(r.afterTest) + ' mm'],
+  var rows = isTool ? [['Type of tool', T.type], ['Make / model', T.make || '\u2014'], ['Serial no.', T.serial || '\u2014'], ['Test method', T.method], ['Hold time', (T.hold || '\u2014') + ' min'],
+   ['Safe working load (SWL)', f(r.swl) + ' kg'], ['Required test load (' + Math.round((r.factor || 1.25) * 100) + '% SWL)', f(r.testLoadRequired) + ' kg'], ['Test load applied', f(r.testLoad) + ' kg'],
+   ['Next thorough examination due', uk(T.nextDue) + ' (' + T.interval + ' months)']].concat((T.checks || []).map(function(k){ return [k.t, k.ok ? 'OK' : '\u2014']})).concat(T.remarks ? [['Defects / remarks', T.remarks]] : [])
+   : null;
+  (rows || [[c.testType === 'jib' ? 'Jib length' : 'Beam length', f(r.beam) + ' mm'], ['Datum - no load', f(r.noLoad) + ' mm'], ['Datum - with load', f(r.withLoad) + ' mm'], ['Datum - after test', f(r.afterTest) + ' mm'],
    ['Measured deflection under load', f(r.deflection) + ' mm'], ['Permitted tolerance', f(r.tolerance) + ' mm'], ['Residual deflection', f(r.residual) + ' mm'],
    ['Safe working load (SWL)', f(r.swl) + ' kg'], ['Required test load (125% SWL)', f(r.testLoadRequired) + ' kg'], ['Test load applied', f(r.testLoad) + ' kg']]
-   .concat(c.uprate ? [['Uprated to', c.uprate + ' kg']] : []).concat(c.downrate ? [['Down rated to', c.downrate + ' kg']] : [])
+   .concat(c.uprate ? [['Uprated to', c.uprate + ' kg']] : []).concat(c.downrate ? [['Down rated to', c.downrate + ' kg']] : []))
    .forEach(function(p){ var tr = document.createElement('tr'); tr.appendChild(el('td','',p[0])); tr.appendChild(el('td','',p[1])); t.appendChild(tr); });
   body.appendChild(t);
   body.appendChild(el('div','res','Result: ' + (r.pass ? 'PASS' : 'FAIL')));

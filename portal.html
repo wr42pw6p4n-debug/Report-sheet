@@ -124,7 +124,7 @@ var API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal';
 var REQ_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-requests';
 var HEALTH_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-health';
 var KEY = 'sb_publishable_FsyUdlUOTgA51pkAy5pNiA_AsHqq6Ed';
-var creds = null, data = null, filter = 'All', idle = null, health = null, reqs = [];
+var creds = null, data = null, filter = 'All', idle = null, health = null, reqs = [], bds = [], dues = [];
 var $ = function(id){ return document.getElementById(id); };
 
 function el(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
@@ -142,7 +142,7 @@ function bump(){
 ['click','keydown','touchstart','scroll'].forEach(function(ev){ document.addEventListener(ev, bump, {passive:true}); });
 
 function signOut(){
-  creds = null; data = null; filter = 'All'; health = null; reqs = []; $('reqBox').textContent = '';
+  creds = null; data = null; filter = 'All'; health = null; reqs = []; bds = []; dues = []; $('reqBox').textContent = '';
   $('visitForm').style.display = 'none'; $('vDone').textContent = ''; visitReset();
   $('pin').value = ''; $('err').textContent = '';
   $('listView').style.display = 'none'; $('loginView').style.display = '';
@@ -174,20 +174,30 @@ function login(){
 function loadReqs(){
   if(!creds) return Promise.resolve();
   return fetch(REQ_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin})})
-    .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.requests && creds){ reqs = j.requests; drawReqs(); } }).catch(function(){});   // an extra: never stops the reports loading
+    .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.requests && creds){ reqs = j.requests; bds = j.breakdowns || []; dues = j.due || []; drawReqs(); render(); } }).catch(function(){});   // an extra: never stops the reports loading
 }
 function drawReqs(){
   var box = $('reqBox'); box.textContent = '';
+  if(dues.length){
+    var od = dues.filter(function(d){ return d.overdue; }), soon = dues.filter(function(d){ return !d.overdue && d.days <= 30; });
+    if(od.length || soon.length){
+      var bn = el('div','card'); bn.style.cssText = 'margin-bottom:12px;border-left:5px solid ' + (od.length ? '#d81e2c' : '#e08a1c');
+      bn.appendChild(el('h3','', od.length ? '\u26a0\ufe0f ' + od.length + ' overdue \u00b7 ' + soon.length + ' due in the next 30 days' : '\u23f0 ' + soon.length + ' due in the next 30 days')); bn.firstChild.style.margin = '0 0 6px';
+      od.concat(soon).slice(0, 8).forEach(function(d){ var r = el('div','meta'); r.appendChild(el('b','', d.equipment)); r.appendChild(document.createTextNode(' \u2014 ' + d.type + ' ' + (d.overdue ? 'was due ' : 'due ') + uk(d.due) + (d.overdue ? ' (' + (-d.days) + ' days overdue)' : ' (in ' + d.days + ' days)'))); if(d.overdue) r.style.color = '#d81e2c'; bn.appendChild(r); });
+      bn.appendChild(el('div','note','Tap \u201cRequest a visit\u201d above and we will get it booked in.'));
+      box.appendChild(bn);
+    }
+  }
   var live = reqs.filter(function(r){ return r.stage !== 'cancelled' || (Date.now() - new Date(r.sent_at).getTime()) < 7*864e5; }).slice(0, 5);
   if(!live.length) return;
   var card = el('div','card'); card.style.marginBottom = '12px';
   card.appendChild(el('h3','','Your visit requests')); card.firstChild.style.margin = '0 0 8px';
-  var L = {received:['\u2709\ufe0f Received','We have your request and the office will be in touch.'], seen:['\u{1F440} Seen by the office','We will be in touch to arrange it.'], booked:['\u{1F4C5} Booked in','It is in our diary and waiting to be given to an engineer. We will confirm the date with you.'], issued:['\u2705 Issued to an engineer','Our engineer has been given the job and will confirm.'], accepted:['\u2705 Booked in with our engineer','Our engineer has confirmed the job.'], done:['\u2714 Completed',''], cancelled:['Cancelled','Please call us if this is not right.']};
+  var L = {received:['\u2709\ufe0f Received','We have your request and the office will be in touch.'], seen:['\u{1F440} Seen by the office','We will be in touch to arrange it.'], booked:['\u{1F4C5} Booked in','It is in our diary and waiting to be given to an engineer. We will confirm the date with you.'], issued:['\u2705 Issued to an engineer','Our engineer has been given the job and will confirm.'], fault_open:['\u{1F6D1} Fault logged','We are dealing with it. You can follow it under Breakdowns.'], fault_fixed:['\u2714 Fault fixed',''], accepted:['\u2705 Booked in with our engineer','Our engineer has confirmed the job.'], done:['\u2714 Completed',''], cancelled:['Cancelled','Please call us if this is not right.']};
   live.forEach(function(r){
     var row = el('div','rep'); row.style.margin = '0 0 8px';
     var l = L[r.stage] || L.received, r1 = el('div','r1'), left = el('div');
     left.appendChild(el('span','date', l[0])); r1.appendChild(left);
-    r1.appendChild(el('div','meta', 'Sent ' + uk(r.sent_at) + (r.at && r.stage !== 'received' && r.stage !== 'seen' ? '  \u00b7  ' + (r.stage === 'booked' ? 'booked ' : r.stage === 'issued' ? 'issued ' : r.stage === 'accepted' ? 'confirmed ' : r.stage === 'done' ? 'completed ' : '') + uk(r.at) : '')));
+    r1.appendChild(el('div','meta', 'Sent ' + uk(r.sent_at) + (r.at && r.stage !== 'received' && r.stage !== 'seen' && r.stage !== 'fault_open' ? '  \u00b7  ' + (r.stage === 'booked' ? 'booked ' : r.stage === 'issued' ? 'issued ' : r.stage === 'accepted' ? 'confirmed ' : r.stage === 'fault_fixed' ? 'fixed ' : r.stage === 'done' ? 'completed ' : '') + uk(r.at) : '')));
     row.appendChild(r1);
     var what = [r.equipment, r.message].filter(Boolean).join(' \u2014 '); if(what) row.appendChild(el('div','meta', what));
     if(r.planned_date && (r.stage === 'booked' || r.stage === 'issued' || r.stage === 'accepted')){ var pd = el('div','meta'); pd.appendChild(document.createTextNode('Planned date: ')); pd.appendChild(el('b','',uk(r.planned_date))); row.appendChild(pd); }
@@ -207,6 +217,7 @@ function render(){
   if(ras.length) types.push('Risk assessments');
   var hcranes = (health && health.cranes || []).filter(function(c){ return c.score != null; });
   if(hcranes.length) types.push('Crane health');
+  if(bds.length) types.push('Breakdowns');
   if(reps.some(function(r){ return r.crane_no; })) types.push('Equipment history');
   var jobs = (data && data.job_sheets) || [];
   if(jobs.length) types.push('Job sheets');
@@ -217,14 +228,15 @@ function render(){
   var quotes = (data && data.quotes) || [];
   var openQ = quotes.filter(function(q){ return q.status === 'sent'; }).length;
   if(quotes.length) types.unshift('Quotes');
-  if(types.length > 2 || certs.length || ras.length || jobs.length || equip.length || docs.length || quotes.length || types.indexOf('Equipment history') > -1) types.forEach(function(t){
-    var b = el('button', t === filter ? 'on' : '', t === 'All' ? 'All (' + reps.length + ')' : t === 'Load tests' ? 'Load tests (' + certs.length + ')' : t === 'Risk assessments' ? 'Risk assessments (' + ras.length + ')' : t === 'Job sheets' ? 'Job sheets (' + jobs.length + ')' : t === 'Crane health' ? 'Crane health (' + hcranes.length + ')' : t === 'Documents' ? 'Documents (' + docs.length + ')' : t === 'Lifting equipment' ? 'Lifting equipment (' + equip.length + ')' : t === 'Quotes' ? 'Quotes' + (openQ ? ' (' + openQ + ' to approve)' : ' (' + quotes.length + ')') : t); b.type = 'button';
+  if(types.length > 2 || bds.length || certs.length || ras.length || jobs.length || equip.length || docs.length || quotes.length || types.indexOf('Equipment history') > -1) types.forEach(function(t){
+    var b = el('button', t === filter ? 'on' : '', t === 'All' ? 'All (' + reps.length + ')' : t === 'Load tests' ? 'Load tests (' + certs.length + ')' : t === 'Risk assessments' ? 'Risk assessments (' + ras.length + ')' : t === 'Job sheets' ? 'Job sheets (' + jobs.length + ')' : t === 'Crane health' ? 'Crane health (' + hcranes.length + ')' : t === 'Breakdowns' ? 'Breakdowns (' + bds.length + ')' : t === 'Documents' ? 'Documents (' + docs.length + ')' : t === 'Lifting equipment' ? 'Lifting equipment (' + equip.length + ')' : t === 'Quotes' ? 'Quotes' + (openQ ? ' (' + openQ + ' to approve)' : ' (' + quotes.length + ')') : t); b.type = 'button';
     b.addEventListener('click', function(){ filter = t; render(); });
     tabs.appendChild(b);
   });
   var list = $('list'); list.textContent = '';
   if(filter === 'Load tests'){ renderCerts(certs, list); return; }
   if(filter === 'Risk assessments'){ renderRas(ras, list); return; }
+  if(filter === 'Breakdowns'){ renderBreakdowns(bds, list); return; }
   if(filter === 'Crane health'){ renderHealth(health, list); return; }
   if(filter === 'Equipment history'){ renderCranes(reps, list); return; }
   if(filter === 'Job sheets'){ renderJobs(jobs, list); return; }
@@ -276,6 +288,21 @@ function render(){
   });
 }
 
+function renderBreakdowns(bl, list){
+  if(!bl.length){ list.appendChild(el('div','empty','No breakdowns to show.')); return; }
+  var open = bl.filter(function(b){ return b.status !== 'fixed'; }).length;
+  list.appendChild(el('div','meta', bl.length + ' breakdown' + (bl.length === 1 ? '' : 's') + ' recorded' + (open ? ' \u00b7 ' + open + ' still open' : '')));
+  bl.forEach(function(b){
+    var c = el('div','rep'), r1 = el('div','r1'), left = el('div');
+    left.appendChild(el('span','date', uk(b.reported_on) || '')); left.appendChild(el('span','chip ' + (b.status === 'fixed' ? 'Service' : 'LOLER'), b.status === 'fixed' ? 'Fixed' + (b.fixed_on ? ' ' + uk(b.fixed_on) : '') : 'Open'));
+    r1.appendChild(left); if(b.crane_no) r1.appendChild(el('div','meta', b.crane_no)); c.appendChild(r1);
+    var f = el('div','meta'); f.appendChild(el('b','','Fault: ')); f.appendChild(document.createTextNode(b.fault || '')); f.style.whiteSpace = 'pre-wrap'; c.appendChild(f);
+    if(b.cause){ var ca = el('div','meta'); ca.appendChild(el('b','','Cause: ')); ca.appendChild(document.createTextNode(b.cause)); c.appendChild(ca); }
+    if(b.action_taken){ var a = el('div','meta'); a.appendChild(el('b','','What we did: ')); a.appendChild(document.createTextNode(b.action_taken)); a.style.whiteSpace = 'pre-wrap'; c.appendChild(a); }
+    if(b.downtime_hours){ c.appendChild(el('div','meta','Out of use: ' + b.downtime_hours + ' hours')); }
+    list.appendChild(c);
+  });
+}
 function renderHealth(h, list){
   var cs = (h && h.cranes || []).filter(function(c){ return c.score != null; }), t0 = today();
   if(!cs.length){ list.appendChild(el('div','empty','No crane health scores yet.')); return; }

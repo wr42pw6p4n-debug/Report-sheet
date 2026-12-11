@@ -122,6 +122,7 @@
 'use strict';
 var API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal';
 var REQ_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-requests';
+var PHOTO_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-photo';
 var HEALTH_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-health';
 var KEY = 'sb_publishable_FsyUdlUOTgA51pkAy5pNiA_AsHqq6Ed';
 var creds = null, data = null, filter = 'All', idle = null, health = null, reqs = [], bds = [], dues = [];
@@ -384,6 +385,19 @@ function showHistory(name, btn){
       list.appendChild(c);
     });
     window.scrollTo(0, 0);
+    // photos the engineers took of faults on this crane (an extra: never stops the history showing)
+    fetch(PHOTO_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin, crane_no:name})})
+      .then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+        if(!j || !j.photos || !j.photos.length || !creds) return;
+        var card = el('div','rep'); card.appendChild(el('h3','','\ud83d\udcf7 Photos from our visits')); card.firstChild.style.margin = '0 0 8px';
+        var grid = el('div',''); grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px';
+        j.photos.forEach(function(ph){
+          var a = document.createElement('a'); a.href = ph.url; a.target = '_blank'; a.rel = 'noopener'; a.style.cssText = 'display:block;text-decoration:none;color:inherit';
+          var im = document.createElement('img'); im.src = ph.url; im.alt = ph.label; im.loading = 'lazy'; im.style.cssText = 'width:100%;height:110px;object-fit:cover;border-radius:8px;border:1px solid #d7dce2';
+          a.appendChild(im); a.appendChild(el('div','meta', uk(ph.date) + ' \u00b7 ' + (ph.group ? ph.group + ' \u2014 ' : '') + ph.label)); grid.appendChild(a);
+        });
+        card.appendChild(grid); list.insertBefore(card, list.children[2] || null);
+      }).catch(function(){});
   }).catch(function(){ alert('No connection. Please try again.'); })
   .then(function(){ btn.disabled = false; btn.textContent = old; bump(); });
 }

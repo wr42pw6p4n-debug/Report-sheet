@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Key Engineering — Certificate check</title>
+<link rel="icon" href="favicon-32.png">
+<style>
+  :root{--bg:#f1f3f6;--ink:#161b22;--soft:#5a6572;--line:#d7dce2;--steel:#161b22;--steel2:#2a3340;--yellow:#f2b800;--red:#d81e2c;--green:#1c9c4a;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  header{background:linear-gradient(180deg,var(--steel),var(--steel2));color:#fff;padding:16px;border-bottom:4px solid var(--yellow)}
+  header div{max-width:640px;margin:0 auto}
+  header h1{font-size:18px;margin:0} header p{margin:0;font-size:12.5px;opacity:.8}
+  main{max-width:640px;margin:0 auto;padding:16px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}
+  .ok{border-left:6px solid var(--green)} .bad{border-left:6px solid var(--red)}
+  h2{margin:0 0 4px;font-size:20px}
+  .big{font-size:22px;font-weight:800;margin:6px 0}
+  table{width:100%;border-collapse:collapse;margin-top:10px}
+  td{padding:8px 4px;border-top:1px solid var(--line);font-size:15px;vertical-align:top} td:first-child{color:var(--soft);width:42%}
+  .note{font-size:13px;color:var(--soft);margin-top:14px}
+</style>
+</head>
+<body>
+<header><div><h1>Key Engineering (Chesterfield) Ltd</h1><p>Certificate check</p></div></header>
+<main><div class="card" id="box">Checking…</div>
+<p class="note">This page only confirms that a report or certificate with this reference was issued by Key Engineering and shows its main details. For the full document contact us on 01246 413524.</p></main>
+<script>
+(function(){
+  var API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/verify';
+  var KEY = 'sb_publishable_FsyUdlUOTgA51pkAy5pNiA_AsHqq6Ed';
+  var box = document.getElementById('box');
+  function uk(i){ var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(i || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
+  function row(t, k, v){ if(!v) return; var tr = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td'); a.textContent = k; b.textContent = v; tr.appendChild(a); tr.appendChild(b); t.appendChild(tr); }
+  var ref = (new URLSearchParams(location.search).get('r') || '').trim();
+  if(!ref){ box.textContent = 'No reference was given. Scan the QR code on the report or certificate.'; return; }
+  fetch(API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({ref:ref})})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      box.textContent = '';
+      if(!j.found){ box.className = 'card bad'; var h = document.createElement('h2'); h.textContent = '❌ Not found'; box.appendChild(h);
+        var p = document.createElement('p'); p.textContent = 'We have no record of a report or certificate with the reference ' + ref + '. If you were given this document, please contact Key Engineering.'; box.appendChild(p); return; }
+      box.className = 'card ok';
+      var h2 = document.createElement('h2'); h2.textContent = '✅ Genuine Key Engineering document'; box.appendChild(h2);
+      var k = document.createElement('div'); k.className = 'big'; k.textContent = j.kind; box.appendChild(k);
+      var t = document.createElement('table');
+      row(t, 'Reference', j.ref); row(t, 'Equipment', j.equipment); row(t, 'Date of examination / test', uk(j.date));
+      row(t, 'Next examination due', uk(j.next_due)); row(t, 'Outcome', j.outcome); row(t, 'Examined by', j.examiner);
+      box.appendChild(t);
+    })
+    .catch(function(){ box.textContent = 'No connection. Please check your signal and try again.'; });
+})();
+</script>
+</body>
+</html>

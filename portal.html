@@ -244,6 +244,11 @@ function render(){
   if(filter === 'Documents'){ renderDocs(docs, list); return; }
   if(filter === 'Lifting equipment'){ renderEquip(equip, leFiles, list); return; }
   if(filter === 'Quotes'){ renderQuotes(quotes, list); return; }
+  // a report is only "overdue" if nothing newer has been done on that equipment since
+  var eqk = function(r){ return String(r.crane_no || r.id_no || '').toLowerCase().replace(/[^a-z0-9]+/g,'').replace(/^([a-z]+)0+(\d)/,'$1$2'); };
+  var newest = {};
+  reps.forEach(function(r){ var k = eqk(r) + '|' + (r.visit_type || ''); if(eqk(r) && r.report_date && (!newest[k] || r.report_date > newest[k])) newest[k] = r.report_date; });
+  var superseded = function(r){ var k = eqk(r) + '|' + (r.visit_type || ''); return !!(eqk(r) && newest[k] && r.report_date && newest[k] > r.report_date); };
   var shown = reps.filter(function(r){ return filter === 'All' || r.visit_type === filter; });
   if(!shown.length){ list.appendChild(el('div','empty','No reports to show yet.')); return; }
   shown.forEach(function(r){
@@ -268,7 +273,8 @@ function render(){
     if(bits.length) c.appendChild(m);
     if(r.next_due){
       var n = el('div','meta'); n.appendChild(document.createTextNode('Next due: '));
-      n.appendChild(el('b', 'due' + (r.next_due < today() ? ' over' : ''), uk(r.next_due) + (r.next_due < today() ? ' (overdue)' : '')));
+      var sup = superseded(r), late = r.next_due < today() && !sup;
+      n.appendChild(el('b', 'due' + (late ? ' over' : ''), uk(r.next_due) + (late ? ' (overdue)' : sup && r.next_due < today() ? ' (done \u2014 newer report on file)' : '')));
       c.appendChild(n);
     }
     var fl = el('div','flags');

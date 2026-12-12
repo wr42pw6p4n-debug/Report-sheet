@@ -22,7 +22,7 @@
   main{max-width:860px; margin:0 auto; padding:16px;}
   .card{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px;}
   label{display:block; font-size:12px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:var(--soft); margin:0 0 5px;}
-  input[type=text],input[type=password]{width:100%; padding:13px 12px; font-size:17px; border:1.5px solid var(--line); border-radius:9px; background:#fff; color:var(--ink);}
+  input[type=text],input[type=password],input[type=date]{width:100%; padding:13px 12px; font-size:17px; border:1.5px solid var(--line); border-radius:9px; background:#fff; color:var(--ink);}
   input:focus{outline:3px solid rgba(242,184,0,.45); border-color:var(--steel2);}
   .field{margin-bottom:14px;}
   button{font:inherit; cursor:pointer;}
@@ -123,9 +123,10 @@
 var API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal';
 var REQ_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-requests';
 var PHOTO_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-photo';
+var REPAIRS_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-repairs';
 var HEALTH_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-health';
 var KEY = 'sb_publishable_FsyUdlUOTgA51pkAy5pNiA_AsHqq6Ed';
-var creds = null, data = null, filter = 'All', idle = null, health = null, reqs = [], bds = [], dues = [];
+var creds = null, data = null, filter = 'All', idle = null, health = null, reqs = [], bds = [], dues = [], repairs = {open:[], done:[]}, repMsg = '';
 var $ = function(id){ return document.getElementById(id); };
 
 function el(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
@@ -167,7 +168,7 @@ function login(){
     health = null;
     fetch(HEALTH_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:co, pin:pin})})
       .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.cranes && creds){ health = j; render(); } }).catch(function(){});   // an extra: never stops the reports loading
-    bump(); render(); loadReqs();
+    bump(); render(); loadReqs(); loadRepairs();
   }).catch(function(){ $('err').textContent = 'No connection. Please check your signal and try again.'; })
   .then(function(){ b.disabled = false; b.textContent = 'View my reports'; });
 }
@@ -176,6 +177,11 @@ function loadReqs(){
   if(!creds) return Promise.resolve();
   return fetch(REQ_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin})})
     .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.requests && creds){ reqs = j.requests; bds = j.breakdowns || []; dues = j.due || []; drawReqs(); render(); } }).catch(function(){});   // an extra: never stops the reports loading
+}
+function loadRepairs(){
+  if(!creds) return Promise.resolve();
+  return fetch(REPAIRS_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin})})
+    .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.open && creds){ repairs = {open:j.open, done:j.done || []}; render(); } }).catch(function(){});   // an extra: never stops the reports loading
 }
 function drawReqs(){
   var box = $('reqBox'); box.textContent = '';
@@ -219,6 +225,7 @@ function render(){
   var hcranes = (health && health.cranes || []).filter(function(c){ return c.score != null; });
   if(hcranes.length) types.push('Crane health');
   if(bds.length) types.push('Breakdowns');
+  if(repairs.open.length || repairs.done.length) types.push('Repairs');
   if(reps.some(function(r){ return r.crane_no; })) types.push('Equipment history');
   var jobs = (data && data.job_sheets) || [];
   if(jobs.length) types.push('Job sheets');
@@ -229,8 +236,8 @@ function render(){
   var quotes = (data && data.quotes) || [];
   var openQ = quotes.filter(function(q){ return q.status === 'sent'; }).length;
   if(quotes.length) types.unshift('Quotes');
-  if(types.length > 2 || bds.length || certs.length || ras.length || jobs.length || equip.length || docs.length || quotes.length || types.indexOf('Equipment history') > -1) types.forEach(function(t){
-    var b = el('button', t === filter ? 'on' : '', t === 'All' ? 'All (' + reps.length + ')' : t === 'Load tests' ? 'Load tests (' + certs.length + ')' : t === 'Risk assessments' ? 'Risk assessments (' + ras.length + ')' : t === 'Job sheets' ? 'Job sheets (' + jobs.length + ')' : t === 'Crane health' ? 'Crane health (' + hcranes.length + ')' : t === 'Breakdowns' ? 'Breakdowns (' + bds.length + ')' : t === 'Documents' ? 'Documents (' + docs.length + ')' : t === 'Lifting equipment' ? 'Lifting equipment (' + equip.length + ')' : t === 'Quotes' ? 'Quotes' + (openQ ? ' (' + openQ + ' to approve)' : ' (' + quotes.length + ')') : t); b.type = 'button';
+  if(types.length > 2 || bds.length || repairs.open.length || repairs.done.length || certs.length || ras.length || jobs.length || equip.length || docs.length || quotes.length || types.indexOf('Equipment history') > -1) types.forEach(function(t){
+    var b = el('button', t === filter ? 'on' : '', t === 'All' ? 'All (' + reps.length + ')' : t === 'Load tests' ? 'Load tests (' + certs.length + ')' : t === 'Risk assessments' ? 'Risk assessments (' + ras.length + ')' : t === 'Job sheets' ? 'Job sheets (' + jobs.length + ')' : t === 'Crane health' ? 'Crane health (' + hcranes.length + ')' : t === 'Breakdowns' ? 'Breakdowns (' + bds.length + ')' : t === 'Repairs' ? 'Repairs (' + repairs.open.length + ' to do)' : t === 'Documents' ? 'Documents (' + docs.length + ')' : t === 'Lifting equipment' ? 'Lifting equipment (' + equip.length + ')' : t === 'Quotes' ? 'Quotes' + (openQ ? ' (' + openQ + ' to approve)' : ' (' + quotes.length + ')') : t); b.type = 'button';
     b.addEventListener('click', function(){ filter = t; render(); });
     tabs.appendChild(b);
   });
@@ -238,6 +245,7 @@ function render(){
   if(filter === 'Load tests'){ renderCerts(certs, list); return; }
   if(filter === 'Risk assessments'){ renderRas(ras, list); return; }
   if(filter === 'Breakdowns'){ renderBreakdowns(bds, list); return; }
+  if(filter === 'Repairs'){ renderRepairs(list); return; }
   if(filter === 'Crane health'){ renderHealth(health, list); return; }
   if(filter === 'Equipment history'){ renderCranes(reps, list); return; }
   if(filter === 'Job sheets'){ renderJobs(jobs, list); return; }
@@ -295,6 +303,78 @@ function render(){
   });
 }
 
+function lsGet(k){ try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } }
+function lsSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+function renderRepairs(list){
+  var open = repairs.open, done = repairs.done;
+  if(repMsg){ var ok = el('div','card'); ok.style.cssText = 'border-left:5px solid var(--green);margin-bottom:12px'; ok.appendChild(el('div','', repMsg)); list.appendChild(ok); }
+  list.appendChild(el('div','meta', 'These are the repairs our engineers have asked for on your equipment and that are not yet recorded as done. When your own maintenance team has completed one, tick it and sign it off here with your name, position and the date. It then comes off this list, and we are told straight away. We check the work at our next visit.'));
+  if(!open.length) list.appendChild(el('div','empty','No repairs outstanding. Thank you.'));
+  var groups = [], gi = {};
+  open.forEach(function(o){ var k = o.equipment + '|' + o.id_no; if(!(k in gi)){ gi[k] = groups.length; groups.push({name:o.equipment, id:o.id_no, type:o.type, site:o.site, items:[]}); } groups[gi[k]].items.push(o); });
+  groups.forEach(function(g){
+    var c = el('div','rep'), r1 = el('div','r1'), left = el('div');
+    left.appendChild(el('b','', g.name)); if(g.type) left.appendChild(el('span','chip Inspection', g.type));
+    r1.appendChild(left); r1.appendChild(el('div','meta', g.items.length + ' to do')); c.appendChild(r1);
+    if(g.site) c.appendChild(el('div','meta', g.site));
+    var boxes = [];
+    g.items.forEach(function(it){
+      var row = el('label','', ''); row.style.cssText = 'display:flex;gap:10px;align-items:flex-start;text-transform:none;letter-spacing:0;font-size:15px;font-weight:400;color:var(--ink);margin:10px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff';
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.cssText = 'width:22px;height:22px;margin-top:2px;flex:none'; cb._key = it.key; boxes.push(cb);
+      var t = el('div',''); var h = el('div',''); h.appendChild(el('b','', (it.group ? it.group + ' \u2013 ' : '') + it.label));
+      h.appendChild(el('span','flag ' + (it.status === 'URGENT' ? 'u' : 'a'), it.status === 'URGENT' ? 'Urgent' : 'Needs attention')); h.lastChild.style.marginLeft = '8px'; t.appendChild(h);
+      if(it.note) t.appendChild(el('div','meta', 'Inspector\u2019s note: ' + it.note));
+      if(it.report_date) t.appendChild(el('div','meta', 'Found ' + uk(it.report_date)));
+      row.appendChild(cb); row.appendChild(t); c.appendChild(row);
+    });
+    var form = el('div',''); form.style.cssText = 'margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)';
+    form.appendChild(el('div','meta','Tick the repairs your team has finished, then sign them off:'));
+    function field(lbl, inp){ var f = el('div','field'); var l = el('label','', lbl); f.appendChild(l); f.appendChild(inp); form.appendChild(f); return inp; }
+    var inName = document.createElement('input'); inName.type = 'text'; inName.maxLength = 60; inName.autocomplete = 'name'; inName.value = lsGet('ke_rep_name');
+    var inPos = document.createElement('input'); inPos.type = 'text'; inPos.maxLength = 60; inPos.placeholder = 'e.g. Maintenance Engineer'; inPos.value = lsGet('ke_rep_pos');
+    var inDate = document.createElement('input'); inDate.type = 'date'; inDate.max = today(); inDate.value = today();
+    var inNote = document.createElement('input'); inNote.type = 'text'; inNote.maxLength = 300; inNote.placeholder = 'e.g. replaced the alarm, tested OK';
+    field('Your name *', inName); field('Your position *', inPos); field('Date completed *', inDate); field('What was done (optional)', inNote);
+    var msg = el('div','err',''); var btn = el('button','btn small','Sign off ticked repairs'); btn.type = 'button';
+    btn.addEventListener('click', function(){
+      var keys = boxes.filter(function(b){ return b.checked; }).map(function(b){ return b._key; });
+      msg.style.color = ''; 
+      if(!keys.length){ msg.textContent = 'Tick at least one repair first.'; return; }
+      if(inName.value.trim().length < 2){ msg.textContent = 'Please enter your name.'; return; }
+      if(inPos.value.trim().length < 2){ msg.textContent = 'Please enter your position.'; return; }
+      if(!inDate.value){ msg.textContent = 'Please enter the date it was completed.'; return; }
+      if(inDate.value > today()){ msg.textContent = 'The date cannot be in the future.'; return; }
+      if(!confirm('Confirm: ' + keys.length + ' repair' + (keys.length === 1 ? '' : 's') + ' on ' + g.name + ' completed by ' + inName.value.trim() + ' (' + inPos.value.trim() + ') on ' + uk(inDate.value) + '?')) return;
+      lsSet('ke_rep_name', inName.value.trim()); lsSet('ke_rep_pos', inPos.value.trim());
+      btn.disabled = true; btn.textContent = 'Saving\u2026'; msg.textContent = '';
+      var okN = 0, bad = '';
+      keys.reduce(function(p, k){
+        return p.then(function(){
+          if(bad) return;
+          return fetch(REPAIRS_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin, action:'complete', key:k, name:inName.value, position:inPos.value, date:inDate.value, note:inNote.value})})
+            .then(function(x){ return x.json().catch(function(){ return {}; }).then(function(j){ if(x.ok && j.ok) okN++; else bad = j.error || 'Could not save. Please try again.'; }); });
+        });
+      }, Promise.resolve()).catch(function(){ bad = 'No connection. Please check your signal and try again.'; }).then(function(){
+        if(okN) repMsg = '\u2705 Thank you \u2014 ' + okN + ' repair' + (okN === 1 ? '' : 's') + ' signed off by ' + inName.value.trim() + ' (' + inPos.value.trim() + ') on ' + uk(inDate.value) + '. Key Engineering has been told.';
+        if(bad){ msg.textContent = bad + (okN ? ' (' + okN + ' were saved.)' : ''); btn.disabled = false; btn.textContent = 'Sign off ticked repairs'; }
+        if(okN) loadRepairs();
+      });
+    });
+    form.appendChild(btn); form.appendChild(msg); c.appendChild(form); list.appendChild(c);
+  });
+  if(done.length){
+    list.appendChild(el('h3','', 'Completed repairs (last 90 days)')).style.margin = '22px 0 6px';
+    done.forEach(function(d){
+      var c = el('div','rep'), r1 = el('div','r1'), left = el('div');
+      left.appendChild(el('b','', d.equipment)); left.appendChild(el('span','chip Service', 'Done ' + (uk(d.done_date) || '')));
+      r1.appendChild(left); c.appendChild(r1);
+      c.appendChild(el('div','meta', (d.group ? d.group + ' \u2013 ' : '') + d.label));
+      c.appendChild(el('div','meta', d.by_customer ? 'Signed off by ' + d.done_by_name + (d.done_by_position ? ', ' + d.done_by_position : '') : 'Completed by Key Engineering'));
+      if(d.done_note) c.appendChild(el('div','meta', d.done_note));
+      list.appendChild(c);
+    });
+  }
+}
 function renderBreakdowns(bl, list){
   if(!bl.length){ list.appendChild(el('div','empty','No breakdowns to show.')); return; }
   var open = bl.filter(function(b){ return b.status !== 'fixed'; }).length;

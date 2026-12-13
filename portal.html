@@ -126,7 +126,7 @@ var PHOTO_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-ph
 var REPAIRS_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-repairs';
 var HEALTH_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-health';
 var KEY = 'sb_publishable_FsyUdlUOTgA51pkAy5pNiA_AsHqq6Ed';
-var creds = null, data = null, filter = 'All', idle = null, health = null, reqs = [], bds = [], dues = [], repairs = {open:[], done:[]}, repMsg = '';
+var creds = null, data = null, filter = 'All', idle = null, health = null, reqs = [], bds = [], dues = [], repairs = {open:[], done:[]}, repMsg = '', repView = '', repQ = '';
 var $ = function(id){ return document.getElementById(id); };
 
 function el(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
@@ -237,7 +237,7 @@ function render(){
   var openQ = quotes.filter(function(q){ return q.status === 'sent'; }).length;
   if(quotes.length) types.unshift('Quotes');
   if(types.length > 2 || bds.length || repairs.open.length || repairs.done.length || certs.length || ras.length || jobs.length || equip.length || docs.length || quotes.length || types.indexOf('Equipment history') > -1) types.forEach(function(t){
-    var b = el('button', t === filter ? 'on' : '', t === 'All' ? 'All (' + reps.length + ')' : t === 'Load tests' ? 'Load tests (' + certs.length + ')' : t === 'Risk assessments' ? 'Risk assessments (' + ras.length + ')' : t === 'Job sheets' ? 'Job sheets (' + jobs.length + ')' : t === 'Crane health' ? 'Crane health (' + hcranes.length + ')' : t === 'Breakdowns' ? 'Breakdowns (' + bds.length + ')' : t === 'Repairs' ? 'Repairs (' + repairs.open.length + ' to do)' : t === 'Documents' ? 'Documents (' + docs.length + ')' : t === 'Lifting equipment' ? 'Lifting equipment (' + equip.length + ')' : t === 'Quotes' ? 'Quotes' + (openQ ? ' (' + openQ + ' to approve)' : ' (' + quotes.length + ')') : t); b.type = 'button';
+    var b = el('button', t === filter ? 'on' : '', t === 'All' ? 'All (' + reps.length + ')' : t === 'Load tests' ? 'Load tests (' + certs.length + ')' : t === 'Risk assessments' ? 'Risk assessments (' + ras.length + ')' : t === 'Job sheets' ? 'Job sheets (' + jobs.length + ')' : t === 'Crane health' ? 'Crane health (' + hcranes.length + ')' : t === 'Breakdowns' ? 'Breakdowns (' + bds.length + ')' : t === 'Repairs' ? (repairs.open.length ? 'Repairs (' + repairs.open.length + ' to do)' : 'Repairs (' + repairs.done.length + ' done)') : t === 'Documents' ? 'Documents (' + docs.length + ')' : t === 'Lifting equipment' ? 'Lifting equipment (' + equip.length + ')' : t === 'Quotes' ? 'Quotes' + (openQ ? ' (' + openQ + ' to approve)' : ' (' + quotes.length + ')') : t); b.type = 'button';
     b.addEventListener('click', function(){ filter = t; render(); });
     tabs.appendChild(b);
   });
@@ -323,9 +323,18 @@ function shrinkPhoto(file){
 }
 function lsGet(k){ try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } }
 function lsSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+function lsGet(k){ try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } }
+function lsSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
 function renderRepairs(list){
   var open = repairs.open, done = repairs.done;
   if(repMsg){ var ok = el('div','card'); ok.style.cssText = 'border-left:5px solid var(--green);margin-bottom:12px'; ok.appendChild(el('div','', repMsg)); list.appendChild(ok); }
+  var view = repView || ((open.length || !done.length) ? 'todo' : 'done');
+  var tg = el('div',''); tg.style.cssText = 'display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap';
+  [['todo','To do (' + open.length + ')'],['done','Completed (' + done.length + ')']].forEach(function(p){
+    var b = el('button','btn small' + (view === p[0] ? '' : ' ghost'), p[1]); b.type = 'button'; b.style.width = 'auto';
+    b.addEventListener('click', function(){ repView = p[0]; repMsg = ''; render(); }); tg.appendChild(b); });
+  list.appendChild(tg);
+  if(view === 'done'){ renderDoneRepairs(list, done); return; }
   list.appendChild(el('div','meta', 'These are the repairs our engineers have asked for on your equipment and that are not yet recorded as done. When your own maintenance team has completed one, tick it and sign it off here with your name, position and the date. It then comes off this list, and we are told straight away. We check the work at our next visit.'));
   if(!open.length) list.appendChild(el('div','empty','No repairs outstanding. Thank you.'));
   var groups = [], gi = {};
@@ -405,20 +414,51 @@ function renderRepairs(list){
     });
     form.appendChild(btn); form.appendChild(msg); c.appendChild(form); list.appendChild(c);
   });
-  if(done.length){
-    list.appendChild(el('h3','', 'Completed repairs (last 90 days)')).style.margin = '22px 0 6px';
-    done.forEach(function(d){
+  if(done.length){ var lk = el('div','meta', '\u2705 ' + done.length + ' repair' + (done.length === 1 ? '' : 's') + ' completed in the last 12 months. '); lk.style.marginTop = '18px'; var la = el('a','', 'See the completed list'); la.href = '#'; la.addEventListener('click', function(e){ e.preventDefault(); repView = 'done'; render(); }); lk.appendChild(la); list.appendChild(lk); }
+}
+function renderDoneRepairs(list, done){
+  var escH = function(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+  list.appendChild(el('div','meta', 'Every repair completed on your equipment in the last 12 months, by Key Engineering or by your own maintenance team. Handy for your records and for audits.'));
+  var bar = el('div',''); bar.style.cssText = 'display:flex;gap:8px;margin:12px 0;flex-wrap:wrap;align-items:center';
+  var q = document.createElement('input'); q.type = 'text'; q.placeholder = 'Search equipment, repair or name'; q.value = repQ; q.style.cssText = 'flex:1;min-width:180px';
+  var pr = el('button','btn small ghost','\ud83d\udda8 Print / save as PDF'); pr.type = 'button'; pr.style.width = 'auto';
+  bar.appendChild(q); bar.appendChild(pr); list.appendChild(bar);
+  var body = el('div',''); list.appendChild(body);
+  function match(d){ var t = repQ.trim().toLowerCase(); if(!t) return true; return [d.equipment, d.id_no, d.type, d.group, d.label, d.done_by_name, d.done_by_position, d.done_note].join(' ').toLowerCase().indexOf(t) > -1; }
+  function groupsOf(arr){ var gs = [], gi = {}; arr.forEach(function(d){ var k = d.equipment + '|' + d.id_no; if(!(k in gi)){ gi[k] = gs.length; gs.push({name:d.equipment, type:d.type, items:[]}); } gs[gi[k]].items.push(d); }); return gs; }
+  function by(d){ return d.by_customer ? 'Signed off by ' + d.done_by_name + (d.done_by_position ? ', ' + d.done_by_position : '') : 'Completed by Key Engineering'; }
+  function draw(){
+    body.textContent = '';
+    var rows = done.filter(match);
+    if(!rows.length){ body.appendChild(el('div','empty', done.length ? 'No repairs match that search.' : 'No completed repairs to show yet.')); return; }
+    body.appendChild(el('div','meta', rows.length + ' completed repair' + (rows.length === 1 ? '' : 's')));
+    groupsOf(rows).forEach(function(g){
       var c = el('div','rep'), r1 = el('div','r1'), left = el('div');
-      left.appendChild(el('b','', d.equipment)); left.appendChild(el('span','chip Service', 'Done ' + (uk(d.done_date) || '')));
-      r1.appendChild(left); c.appendChild(r1);
-      c.appendChild(el('div','meta', (d.group ? d.group + ' \u2013 ' : '') + d.label));
-      c.appendChild(el('div','meta', d.by_customer ? 'Signed off by ' + d.done_by_name + (d.done_by_position ? ', ' + d.done_by_position : '') : 'Completed by Key Engineering'));
-      if(d.done_note) c.appendChild(el('div','meta', d.done_note));
-      if(d.photo_count) c.appendChild(el('div','meta', '\ud83d\udcf7 ' + d.photo_count + ' photo' + (d.photo_count === 1 ? '' : 's') + ' sent to Key Engineering'));
-      list.appendChild(c);
+      left.appendChild(el('b','', g.name)); if(g.type) left.appendChild(el('span','chip Inspection', g.type));
+      r1.appendChild(left); r1.appendChild(el('div','meta', g.items.length + ' done')); c.appendChild(r1);
+      g.items.forEach(function(d){
+        var row = el('div',''); row.style.cssText = 'margin-top:10px;padding-top:8px;border-top:1px solid var(--line)';
+        var h = el('div',''); h.appendChild(el('b','', (d.group ? d.group + ' \u2013 ' : '') + d.label)); h.appendChild(el('span','chip Service', 'Done ' + (uk(d.done_date) || ''))); row.appendChild(h);
+        row.appendChild(el('div','meta', 'Found ' + (uk(d.report_date) || '') + (d.status === 'URGENT' ? ' \u00b7 was urgent' : '') + ' \u00b7 ' + by(d)));
+        if(d.done_note) row.appendChild(el('div','meta', d.done_note));
+        if(d.photo_count) row.appendChild(el('div','meta', '\ud83d\udcf7 ' + d.photo_count + ' photo' + (d.photo_count === 1 ? '' : 's') + ' sent to Key Engineering'));
+        c.appendChild(row);
+      });
+      body.appendChild(c);
     });
   }
+  q.addEventListener('input', function(){ repQ = q.value; draw(); });
+  pr.addEventListener('click', function(){
+    var rows = done.filter(match); if(!rows.length) return;
+    var w = null; try{ w = window.open('', '_blank'); }catch(e){}
+    if(!w){ alert('Please allow pop-ups to print this list.'); return; }
+    var html = groupsOf(rows).map(function(g){ return '<h2>' + escH(g.name) + (g.type ? ' <small>' + escH(g.type) + '</small>' : '') + '</h2><table><tr><th>Repair</th><th>Found</th><th>Completed</th><th>By</th></tr>' + g.items.map(function(d){ return '<tr><td>' + escH((d.group ? d.group + ' \u2013 ' : '') + d.label) + (d.done_note ? '<br><i>' + escH(d.done_note) + '</i>' : '') + '</td><td>' + escH(uk(d.report_date) || '') + '</td><td>' + escH(uk(d.done_date) || '') + '</td><td>' + escH(by(d)) + '</td></tr>'; }).join('') + '</table>'; }).join('');
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Completed repairs</title><style>@page{size:A4;margin:12mm}body{font:13px/1.4 Arial,sans-serif;color:#1a2027;margin:14px}h1{font-size:19px;margin:0}h2{font-size:15px;margin:18px 0 6px;border-bottom:2px solid #1b2a41;padding-bottom:3px}h2 small{font-weight:400;color:#555}.top{display:flex;justify-content:space-between;border-bottom:3px solid #1b2a41;padding-bottom:8px;margin-bottom:8px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #9aa3ad;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eef1f4}button{padding:10px 18px;font-size:15px;margin-bottom:10px}@media print{button{display:none}}</style></head><body><button onclick="window.print()">Print / save as PDF</button><div class="top"><div><h1>Completed repairs</h1><div>' + escH(creds.customer) + '</div></div><div style="text-align:right"><b>Key Engineering (Chesterfield) Ltd</b><br>Printed ' + escH(new Date().toLocaleDateString('en-GB')) + '<br>' + rows.length + ' repair' + (rows.length === 1 ? '' : 's') + '</div></div>' + html + '</body></html>');
+    w.document.close();
+  });
+  draw();
 }
+
 function renderBreakdowns(bl, list){
   if(!bl.length){ list.appendChild(el('div','empty','No breakdowns to show.')); return; }
   var open = bl.filter(function(b){ return b.status !== 'fixed'; }).length;

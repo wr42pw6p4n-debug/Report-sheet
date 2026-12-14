@@ -55,6 +55,12 @@
   .meta b{color:var(--ink); font-weight:600;}
   .flags{margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;}
   .flag{font-size:13px; font-weight:700; padding:3px 10px; border-radius:8px;}
+  .sumbox{margin-top:10px; background:#f3f7fb; border:1px solid #d5e2ef; border-radius:10px; padding:10px 12px; font-size:14px; line-height:1.45;}
+  .sumh{font-size:12px; font-weight:800; letter-spacing:.4px; text-transform:uppercase; color:#1f4e79; margin-bottom:3px;}
+  .sumok{color:var(--green); font-weight:700; margin-top:4px;} .sumu{color:var(--red); font-weight:700; margin-top:4px;}
+  .sumbox details{margin-top:6px;} .sumbox summary{cursor:pointer; font-weight:700; color:#1f4e79;}
+  .sumi{margin:5px 0 0; padding-left:9px; border-left:4px solid #bbb; font-size:13.5px;} .sumi.u{border-color:var(--red);} .sumi.a{border-color:#e08a1a;} .sumi.m{border-color:#c9b037;}
+  .sumr{margin-top:8px; font-weight:600;} .sumr a{color:#1f4e79;}
   .flag.u{background:#fde8ea; color:var(--red);} .flag.a{background:#fdf0dc; color:#a85f06;} .flag.ok{background:#e4f5ea; color:var(--green);}
   .due.over{color:var(--red); font-weight:700;}
   .rep .act{margin-top:10px;}
@@ -124,9 +130,10 @@ var API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal';
 var REQ_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-requests';
 var PHOTO_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-photo';
 var REPAIRS_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-repairs';
+var SUMMARY_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-summary';
 var HEALTH_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-health';
 var KEY = 'sb_publishable_FsyUdlUOTgA51pkAy5pNiA_AsHqq6Ed';
-var creds = null, data = null, filter = 'All', idle = null, health = null, reqs = [], bds = [], dues = [], repairs = {open:[], done:[]}, repMsg = '', repView = '', repQ = '';
+var creds = null, data = null, filter = 'All', idle = null, health = null, reqs = [], bds = [], dues = [], repairs = {open:[], done:[]}, repMsg = '', repView = '', repQ = '', sums = {}, repLoaded = false;
 var $ = function(id){ return document.getElementById(id); };
 
 function el(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
@@ -144,7 +151,7 @@ function bump(){
 ['click','keydown','touchstart','scroll'].forEach(function(ev){ document.addEventListener(ev, bump, {passive:true}); });
 
 function signOut(){
-  creds = null; data = null; filter = 'All'; health = null; reqs = []; bds = []; dues = []; $('reqBox').textContent = '';
+  creds = null; data = null; filter = 'All'; health = null; reqs = []; bds = []; dues = []; repairs = {open:[], done:[]}; sums = {}; repLoaded = false; repMsg = ''; repView = ''; repQ = ''; $('reqBox').textContent = '';
   $('visitForm').style.display = 'none'; $('vDone').textContent = ''; visitReset();
   $('pin').value = ''; $('err').textContent = '';
   $('listView').style.display = 'none'; $('loginView').style.display = '';
@@ -168,7 +175,7 @@ function login(){
     health = null;
     fetch(HEALTH_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:co, pin:pin})})
       .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.cranes && creds){ health = j; render(); } }).catch(function(){});   // an extra: never stops the reports loading
-    bump(); render(); loadReqs(); loadRepairs();
+    bump(); render(); loadReqs(); loadRepairs(); loadSummaries();
   }).catch(function(){ $('err').textContent = 'No connection. Please check your signal and try again.'; })
   .then(function(){ b.disabled = false; b.textContent = 'View my reports'; });
 }
@@ -178,10 +185,47 @@ function loadReqs(){
   return fetch(REQ_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin})})
     .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.requests && creds){ reqs = j.requests; bds = j.breakdowns || []; dues = j.due || []; drawReqs(); render(); } }).catch(function(){});   // an extra: never stops the reports loading
 }
+function loadSummaries(){
+  if(!creds) return Promise.resolve();
+  return fetch(SUMMARY_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin})})
+    .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.summaries && creds){ sums = {}; j.summaries.forEach(function(x){ sums[x.id] = x; }); render(); } }).catch(function(){});   // an extra: never stops the reports loading
+}
+function summaryBox(r){
+  var s = sums[r.id]; if(!s || !s.checked) return null;
+  var good = (s.serviced || 0) + (s.ok || 0), box = el('div','sumbox');
+  box.appendChild(el('div','sumh','Summary in plain English'));
+  var parts = [good + ' serviced or in good order'];
+  if(s.monitor) parts.push(s.monitor + (s.monitor === 1 ? ' to keep an eye on' : ' to keep an eye on'));
+  if(s.attn) parts.push(s.attn + (s.attn === 1 ? ' needs attention' : ' need attention'));
+  if(s.urgent) parts.push(s.urgent + (s.urgent === 1 ? ' urgent repair' : ' urgent repairs'));
+  box.appendChild(el('div','sumt', s.checked + ' items checked: ' + parts.join(', ') + '.'));
+  if(!s.urgent && !s.attn && !s.monitor) box.appendChild(el('div','sumok','\u2705 Nothing needs doing from this visit.'));
+  if(s.urgent) box.appendChild(el('div','sumu','\u26a0 Urgent: our engineer has marked ' + (s.urgent === 1 ? 'this item' : 'these items') + ' as needing repair as soon as possible. Please contact us if you would like us to arrange it.'));
+  if(s.flagged && s.flagged.length){
+    var rank = {URGENT:'Urgent', ATTN:'Needs attention', MONITOR:'Keep an eye on'};
+    var det = document.createElement('details'); if(s.urgent) det.open = true;
+    var sm = document.createElement('summary'); sm.textContent = 'What we found (' + s.flagged_total + ')'; det.appendChild(sm);
+    s.flagged.forEach(function(f){
+      var row = el('div','sumi ' + (f.s === 'URGENT' ? 'u' : f.s === 'ATTN' ? 'a' : 'm'));
+      row.appendChild(el('b','', f.l)); row.appendChild(document.createTextNode(' \u2014 ' + rank[f.s] + (f.n ? ': ' + f.n : '')));
+      det.appendChild(row);
+    });
+    if(s.flagged_total > s.flagged.length) det.appendChild(el('div','meta','\u2026and ' + (s.flagged_total - s.flagged.length) + ' more in the PDF report.'));
+    box.appendChild(det);
+  }
+  var left = (repairs.open || []).filter(function(o){ return r.report_no && String(o.key).indexOf(r.report_no + '|') === 0; }).length;
+  if(repLoaded && left && (s.attn || s.urgent)){   // never claim "all done": a repair still open can be listed under a newer report
+    var rp = el('div','sumr');
+    rp.appendChild(document.createTextNode(left + (left === 1 ? ' of these repairs is' : ' of these repairs are') + ' still to do. '));
+    if(left){ var a = el('a','', 'Go to Repairs \u2192'); a.href = '#'; a.addEventListener('click', function(e){ e.preventDefault(); filter = 'Repairs'; render(); window.scrollTo(0,0); }); rp.appendChild(a); }
+    box.appendChild(rp);
+  }
+  return box;
+}
 function loadRepairs(){
   if(!creds) return Promise.resolve();
   return fetch(REPAIRS_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin})})
-    .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.open && creds){ repairs = {open:j.open, done:j.done || []}; render(); } }).catch(function(){});   // an extra: never stops the reports loading
+    .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.open && creds){ repairs = {open:j.open, done:j.done || []}; repLoaded = true; render(); } }).catch(function(){});   // an extra: never stops the reports loading
 }
 function drawReqs(){
   var box = $('reqBox'); box.textContent = '';
@@ -285,10 +329,11 @@ function render(){
       n.appendChild(el('b', 'due' + (late ? ' over' : ''), uk(r.next_due) + (late ? ' (overdue)' : sup && r.next_due < today() ? ' (done \u2014 newer report on file)' : '')));
       c.appendChild(n);
     }
+    var sb = summaryBox(r); if(sb) c.appendChild(sb);
     var fl = el('div','flags');
-    if(r.urgent) fl.appendChild(el('span','flag u', r.urgent + (r.urgent === 1 ? ' urgent repair' : ' urgent repairs')));
-    if(r.attention) fl.appendChild(el('span','flag a', r.attention + (r.attention === 1 ? ' item needs attention' : ' items need attention')));
-    if(!r.urgent && !r.attention && r.visit_type !== 'LOLER') fl.appendChild(el('span','flag ok', 'No outstanding issues recorded'));
+    if(!sb && r.urgent) fl.appendChild(el('span','flag u', r.urgent + (r.urgent === 1 ? ' urgent repair' : ' urgent repairs')));
+    if(!sb && r.attention) fl.appendChild(el('span','flag a', r.attention + (r.attention === 1 ? ' item needs attention' : ' items need attention')));
+    if(!sb && !r.urgent && !r.attention && r.visit_type !== 'LOLER') fl.appendChild(el('span','flag ok', 'No outstanding issues recorded'));
     if(fl.childNodes.length) c.appendChild(fl);
     var act = el('div','act');
     if(r.has_pdf){
@@ -831,7 +876,6 @@ function drawCert(c){
 }
 $('certClose').addEventListener('click', function(){ $('certOv').style.display = 'none'; });
 $('certPrint').addEventListener('click', function(){ document.body.classList.add('printing'); window.print(); setTimeout(function(){ document.body.classList.remove('printing'); }, 500); });
-
 function getPdf(r, btn){
   if(!creds) return;
   var w = null; try{ w = window.open('', '_blank'); }catch(e){}   // opened now so iPads don't block it

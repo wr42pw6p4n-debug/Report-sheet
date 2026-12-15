@@ -131,6 +131,8 @@ var REQ_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-requ
 var PHOTO_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-photo';
 var REPAIRS_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-repairs';
 var SUMMARY_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-summary';
+var CERTPDF_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-cert-pdf';
+var curCertId = null;
 var HEALTH_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-health';
 var KEY = 'sb_publishable_FsyUdlUOTgA51pkAy5pNiA_AsHqq6Ed';
 var creds = null, data = null, filter = 'All', idle = null, health = null, reqs = [], bds = [], dues = [], repairs = {open:[], done:[]}, repMsg = '', repView = '', repQ = '', sums = {}, repLoaded = false;
@@ -847,6 +849,7 @@ function renderCerts(certs, list){
 function showCert(c, btn){
   if(!creds) return;
   var old = btn.textContent; btn.disabled = true; btn.textContent = 'Opening\u2026';
+  curCertId = c.id;
   call({action:'cert', customer:creds.customer, pin:creds.pin, cert_id:c.id}).then(function(x){
     if(!x.ok || !x.j.certificate){ alert((x.j && x.j.error) || 'Could not open that certificate.'); return; }
     drawCert(x.j.certificate);
@@ -880,7 +883,24 @@ function drawCert(c){
   $('certOv').style.display = 'block';
 }
 $('certClose').addEventListener('click', function(){ $('certOv').style.display = 'none'; });
-$('certPrint').addEventListener('click', function(){ document.body.classList.add('printing'); window.print(); setTimeout(function(){ document.body.classList.remove('printing'); }, 500); });
+function printCertPage(){   // fallback: print the page itself
+  document.body.classList.add('printing');
+  var done = function(){ document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done); setTimeout(done, 60000);
+  try{ window.print(); }catch(e){ done(); }
+}
+$('certPrint').addEventListener('click', function(){   // a real PDF file: opens in the phone / iPad PDF viewer where Print and Save always work
+  var btn = this; if(!creds || !curCertId){ printCertPage(); return; }
+  var w = null; try{ w = window.open('', '_blank'); }catch(e){}   // opened now so iPads don't block it
+  var old = btn.textContent; btn.disabled = true; btn.textContent = 'Preparing PDF\u2026';
+  fetch(CERTPDF_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin, cert_id:curCertId})})
+    .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j}; }); })
+    .then(function(x){
+      if(!x.ok || !x.j.url){ if(w) w.close(); printCertPage(); return; }
+      if(w){ w.location.href = x.j.url; } else { window.location.href = x.j.url; }
+    }).catch(function(){ if(w) w.close(); printCertPage(); })
+    .then(function(){ btn.disabled = false; btn.textContent = old; bump(); });
+});
 function getPdf(r, btn){
   if(!creds) return;
   var w = null; try{ w = window.open('', '_blank'); }catch(e){}   // opened now so iPads don't block it

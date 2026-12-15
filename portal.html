@@ -151,7 +151,7 @@ function bump(){
 ['click','keydown','touchstart','scroll'].forEach(function(ev){ document.addEventListener(ev, bump, {passive:true}); });
 
 function signOut(){
-  creds = null; data = null; filter = 'All'; health = null; reqs = []; bds = []; dues = []; repairs = {open:[], done:[]}; sums = {}; repLoaded = false; repMsg = ''; repView = ''; repQ = ''; $('reqBox').textContent = '';
+  creds = null; data = null; filter = 'All'; health = null; reqs = []; bds = []; dues = []; $('reqBox').textContent = '';
   $('visitForm').style.display = 'none'; $('vDone').textContent = ''; visitReset();
   $('pin').value = ''; $('err').textContent = '';
   $('listView').style.display = 'none'; $('loginView').style.display = '';
@@ -180,6 +180,11 @@ function login(){
   .then(function(){ b.disabled = false; b.textContent = 'View my reports'; });
 }
 
+// keep the status cards fresh: re-check when the customer comes back to the page and every 3 minutes while it is open
+var lastPoll = Date.now();
+function softRefresh(){ if(!creds || document.hidden || Date.now() - lastPoll < 20000) return; lastPoll = Date.now(); try{ loadReqs(); loadRepairs(); loadSummaries(); }catch(e){} }
+document.addEventListener('visibilitychange', softRefresh);
+setInterval(softRefresh, 180000);
 function loadReqs(){
   if(!creds) return Promise.resolve();
   return fetch(REQ_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin})})
@@ -214,9 +219,9 @@ function summaryBox(r){
     box.appendChild(det);
   }
   var left = (repairs.open || []).filter(function(o){ return r.report_no && String(o.key).indexOf(r.report_no + '|') === 0; }).length;
-  if(repLoaded && left && (s.attn || s.urgent)){   // never claim "all done": a repair still open can be listed under a newer report
+  if(repLoaded && (s.attn || s.urgent)){
     var rp = el('div','sumr');
-    rp.appendChild(document.createTextNode(left + (left === 1 ? ' of these repairs is' : ' of these repairs are') + ' still to do. '));
+    rp.appendChild(document.createTextNode(left ? left + ' of these repair' + (left === 1 ? ' is' : 's are') + ' still to do. ' : '\u2705 All the repairs from this visit have been done. '));
     if(left){ var a = el('a','', 'Go to Repairs \u2192'); a.href = '#'; a.addEventListener('click', function(e){ e.preventDefault(); filter = 'Repairs'; render(); window.scrollTo(0,0); }); rp.appendChild(a); }
     box.appendChild(rp);
   }
@@ -243,7 +248,7 @@ function drawReqs(){
   if(!live.length) return;
   var card = el('div','card'); card.style.marginBottom = '12px';
   card.appendChild(el('h3','','Your visit requests')); card.firstChild.style.margin = '0 0 8px';
-  var L = {received:['\u2709\ufe0f Received','We have your request and the office will be in touch.'], seen:['\u{1F440} Seen by the office','We will be in touch to arrange it.'], booked:['\u{1F4C5} Booked in','It is in our diary and waiting to be given to an engineer. We will confirm the date with you.'], issued:['\u2705 Issued to an engineer','Our engineer has been given the job and will confirm.'], fault_open:['\u{1F6D1} Fault logged','We are dealing with it. You can follow it under Breakdowns.'], fault_fixed:['\u2714 Fault fixed',''], accepted:['\u2705 Booked in with our engineer','Our engineer has confirmed the job.'], done:['\u2714 Completed',''], cancelled:['Cancelled','Please call us if this is not right.']};
+  var L = {received:['\u2709\ufe0f Received','We have your request and the office will be in touch.'], seen:['\u{1F440} Seen by the office','We will be in touch to arrange it.'], booked:['\u{1F4C5} Booked in','It is in our diary and waiting to be given to an engineer. We will confirm the date with you.'], issued:['\u2705 Issued to an engineer','Our engineer has been given the job and will confirm.'], fault_open:['\u{1F6D1} Fault logged','We are dealing with it. You can follow it under Breakdowns.'], fault_fixed:['\u2714 Fault fixed','Thank you for letting us know. Please contact us if it happens again.'], accepted:['\u2705 Booked in with our engineer','Our engineer has confirmed the job.'], done:['\u2714 Completed',''], cancelled:['Cancelled','Please call us if this is not right.']};
   live.forEach(function(r){
     var row = el('div','rep'); row.style.margin = '0 0 8px';
     var l = L[r.stage] || L.received, r1 = el('div','r1'), left = el('div');

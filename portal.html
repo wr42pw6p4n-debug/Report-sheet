@@ -510,11 +510,16 @@ function renderRepairs(list){
   if(repMsg){ var ok = el('div','card'); ok.style.cssText = 'border-left:5px solid var(--green);margin-bottom:12px'; ok.appendChild(el('div','', repMsg)); list.appendChild(ok); }
   var view = repView || ((open.length || !done.length) ? 'todo' : 'done');
   var tg = el('div',''); tg.style.cssText = 'display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap';
-  [['todo','To do (' + open.length + ')'],['done','Completed (' + done.length + ')']].forEach(function(p){
+  var openNotes = extLoaded ? (extras.notes || []).filter(function(n){ return !n.done; }).length : 0;
+  var tabs = [['todo','To do (' + open.length + ')']];
+  if(extLoaded) tabs.push(['notes','General notes (' + openNotes + ')']);
+  tabs.push(['done','Completed (' + done.length + ')']);
+  tabs.forEach(function(p){
     var b = el('button','btn small' + (view === p[0] ? '' : ' ghost'), p[1]); b.type = 'button'; b.style.width = 'auto';
     b.addEventListener('click', function(){ repView = p[0]; repMsg = ''; render(); }); tg.appendChild(b); });
   list.appendChild(tg);
   if(view === 'done'){ renderDoneRepairs(list, done); return; }
+  if(view === 'notes' && extLoaded){ try{ renderExtras(list); }catch(e){} return; }
   list.appendChild(el('div','meta', 'These are the repairs our engineers have asked for on your equipment and that are not yet recorded as done. When your own maintenance team has completed one, tick it and sign it off here with your name, position and the date. It then comes off this list, and we are told straight away. We check the work at our next visit.'));
   if(!open.length) list.appendChild(el('div','empty','No repairs outstanding. Thank you.'));
   var groups = [], gi = {};
@@ -594,7 +599,7 @@ function renderRepairs(list){
     });
     form.appendChild(btn); form.appendChild(msg); c.appendChild(form); list.appendChild(c);
   });
-  try{ renderExtras(list); }catch(e){}
+  if(openNotes){ var nl = el('div','meta', '\ud83d\udcdd ' + openNotes + ' general note' + (openNotes === 1 ? '' : 's') + ' from our engineers to deal with. '); nl.style.marginTop = '18px'; var na = el('a','', 'Open the General notes tab'); na.href = '#'; na.addEventListener('click', function(e){ e.preventDefault(); repView = 'notes'; repMsg = ''; render(); window.scrollTo(0,0); }); nl.appendChild(na); list.appendChild(nl); }
   if(done.length){ var lk = el('div','meta', '\u2705 ' + done.length + ' repair' + (done.length === 1 ? '' : 's') + ' completed in the last 12 months. '); lk.style.marginTop = '18px'; var la = el('a','', 'See the completed list'); la.href = '#'; la.addEventListener('click', function(e){ e.preventDefault(); repView = 'done'; render(); }); lk.appendChild(la); list.appendChild(lk); }
 }
 function renderDoneRepairs(list, done){

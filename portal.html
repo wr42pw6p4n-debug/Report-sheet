@@ -949,6 +949,17 @@ function drawJob(s){
     s.materials.forEach(function(m){ var tr = document.createElement('tr'); tr.appendChild(el('td','',m.name)); tr.appendChild(el('td','',m.qty || '')); t.appendChild(tr); });
     body.appendChild(t);
   } else block('Parts / materials used', 'None recorded');
+  if(s.time && s.time.length){
+    var tt = el('table','ctab'), th2 = document.createElement('tr');
+    ['Date','Normal hrs','OT1 hrs','OT2 hrs','Miles'].forEach(function(h, i){ var c = el('th','',h); if(i) c.style.textAlign = 'right'; th2.appendChild(c); });
+    tt.appendChild(th2);
+    var tot = {normal:0, ot1:0, ot2:0, mile:0};
+    function n2(v){ return v ? String(Math.round(v * 100) / 100) : '\u2014'; }
+    function trow(cells, bold){ var tr = document.createElement('tr'); cells.forEach(function(v, i){ var c = el('td','',v); if(i) c.style.textAlign = 'right'; if(bold) c.style.fontWeight = '700'; tr.appendChild(c); }); tt.appendChild(tr); }
+    s.time.forEach(function(r){ tot.normal += r.normal; tot.ot1 += r.ot1; tot.ot2 += r.ot2; tot.mile += r.mile; trow([uk(r.date) || '\u2014', n2(r.normal), n2(r.ot1), n2(r.ot2), n2(r.mile)]); });
+    if(s.time.length > 1) trow(['Total', n2(tot.normal), n2(tot.ot1), n2(tot.ot2), n2(tot.mile)], true);
+    var hb = el('div','jblock'); hb.appendChild(el('h4','','Hours on site & mileage')); body.appendChild(hb); body.appendChild(tt);
+  }
   var sg = el('div','csig jsig');
   function sig(img, name, role){ var d = el('div'); if(img){ var i = document.createElement('img'); i.src = img; i.alt = 'Signature'; d.appendChild(i); } d.appendChild(document.createTextNode(nz(name))); d.appendChild(el('span','',role)); sg.appendChild(d); }
   sig(s.engineer_sig, (s.engineers || [])[0], 'Engineer');

@@ -95,6 +95,8 @@
   #certOv .csig div{border-top:1.5px solid #182430; padding-top:5px; font-weight:700;} #certOv .csig span{display:block; font-weight:400; font-size:12px; color:#556270;}
   #certOv .clegal{border:1px solid #DCE1E5; border-radius:4px; padding:7px 10px; font-size:11px; color:#556270; margin-top:14px;} #certOv .clegal b{color:#182430;}
   #certOv .cfoot{text-align:center; font-size:10.5px; color:#556270; margin-top:12px;}
+  #certOv .jblock{margin:12px 0;} #certOv .jblock h4{margin:0 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:#556270;} #certOv .jtext{white-space:pre-wrap; border:1px solid #DCE1E5; border-radius:4px; padding:8px 10px; min-height:34px; font-size:13.5px;}
+  #certOv .jsig img{display:block; max-height:70px; max-width:100%; margin-bottom:4px;}
   @media (max-width:560px){ #certOv .cgrid{grid-template-columns:1fr;} #certOv .cert{padding:16px 14px;} #certOv .ctitle{font-size:21px;} }
   @media print{ body.printing>*:not(#certOv){display:none!important;} body.printing #certOv{position:static!important; background:#fff!important; padding:0!important; display:block!important; overflow:visible!important;} body.printing #certOv .bar{display:none!important;} body.printing #certOv .wrap{max-width:none;} body.printing #certOv .cert{border-radius:0; padding:0; -webkit-print-color-adjust:exact; print-color-adjust:exact;} @page{size:A4; margin:12mm;} }
   @media (max-width:520px){ main{padding:12px;} .btn.small{width:100%;} }
@@ -147,13 +149,13 @@ var API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal';
 var REQ_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-requests';
 var PHOTO_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-photo';
 var REPAIRS_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-repairs';
-var EXTRAS_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-misc';
 var SUMMARY_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-summary';
 var CERTPDF_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-cert-pdf';
 var curCertId = null;
+var JOBSHEET_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-jobsheet';
 var HEALTH_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-health';
 var KEY = 'sb_publishable_FsyUdlUOTgA51pkAy5pNiA_AsHqq6Ed';
-var creds = null, data = null, filter = 'All', idle = null, health = null, reqs = [], bds = [], dues = [], repairs = {open:[], done:[]}, repMsg = '', repView = '', repQ = '', sums = {}, repLoaded = false, extras = {notes:[], misc:[]}, extLoaded = false, extMsg = '', miscDraft = [''];
+var creds = null, data = null, filter = 'All', idle = null, health = null, reqs = [], bds = [], dues = [], repairs = {open:[], done:[]}, repMsg = '', repView = '', repQ = '', sums = {}, repLoaded = false;
 var $ = function(id){ return document.getElementById(id); };
 
 function el(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
@@ -195,14 +197,14 @@ function login(){
     health = null;
     fetch(HEALTH_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:co, pin:pin})})
       .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.cranes && creds){ health = j; render(); } }).catch(function(){});   // an extra: never stops the reports loading
-    bump(); render(); loadReqs(); loadRepairs(); loadExtras(); loadSummaries();
+    bump(); render(); loadReqs(); loadRepairs(); loadSummaries();
   }).catch(function(){ $('err').textContent = 'No connection. Please check your signal and try again.'; })
   .then(function(){ b.disabled = false; b.textContent = 'View my reports'; });
 }
 
 // keep the status cards fresh: re-check when the customer comes back to the page and every 3 minutes while it is open
 var lastPoll = Date.now();
-function softRefresh(){ if(!creds || document.hidden || Date.now() - lastPoll < 20000) return; lastPoll = Date.now(); try{ loadReqs(); loadRepairs(); loadExtras(); loadSummaries(); }catch(e){} }
+function softRefresh(){ if(!creds || document.hidden || Date.now() - lastPoll < 20000) return; lastPoll = Date.now(); try{ loadReqs(); loadRepairs(); loadSummaries(); }catch(e){} }
 document.addEventListener('visibilitychange', softRefresh);
 setInterval(softRefresh, 180000);
 function loadReqs(){
@@ -246,118 +248,6 @@ function summaryBox(r){
     box.appendChild(rp);
   }
   return box;
-}
-function loadExtras(){
-  if(!creds) return Promise.resolve();
-  return fetch(EXTRAS_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin})})
-    .then(function(x){ return x.ok ? x.json() : null; }).then(function(j){ if(j && j.notes && creds){ extras = {notes:j.notes, misc:j.misc || []}; extLoaded = true; if(!document.activeElement || !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) render(); } }).catch(function(){});   // an extra: never stops the reports loading
-}
-function extPost(payload){
-  return fetch(EXTRAS_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify(Object.assign({customer:creds.customer, pin:creds.pin}, payload))})
-    .then(function(x){ return x.json().catch(function(){ return {}; }).then(function(j){ return {ok: x.ok && j.ok, j: j}; }); })
-    .catch(function(){ return {ok:false, j:{error:'No connection. Please check your signal and try again.'}}; });
-}
-// "who did it" fields shared by the general-notes sign-off and the Miscellaneous log
-function signFields(form){
-  function field(lbl, inp){ var f = el('div','field'); f.appendChild(el('label','', lbl)); f.appendChild(inp); form.appendChild(f); return inp; }
-  var inName = document.createElement('input'); inName.type = 'text'; inName.maxLength = 60; inName.autocomplete = 'name'; inName.value = lsGet('ke_rep_name');
-  var inPos = document.createElement('input'); inPos.type = 'text'; inPos.maxLength = 60; inPos.placeholder = 'e.g. Maintenance Engineer'; inPos.value = lsGet('ke_rep_pos');
-  var inDate = document.createElement('input'); inDate.type = 'date'; inDate.max = today(); inDate.value = today();
-  field('Your name *', inName); field('Your position *', inPos); field('Date completed *', inDate);
-  return {name:inName, pos:inPos, date:inDate, check:function(msg){
-    msg.style.color = '';
-    if(inName.value.trim().length < 2){ msg.textContent = 'Please enter your name.'; return false; }
-    if(inPos.value.trim().length < 2){ msg.textContent = 'Please enter your position.'; return false; }
-    if(!inDate.value){ msg.textContent = 'Please enter the date it was completed.'; return false; }
-    if(inDate.value > today()){ msg.textContent = 'The date cannot be in the future.'; return false; }
-    lsSet('ke_rep_name', inName.value.trim()); lsSet('ke_rep_pos', inPos.value.trim()); return true; }};
-}
-function renderExtras(list){
-  if(!extLoaded) return;
-  var notes = extras.notes || [], misc = extras.misc || [];
-  var open = notes.filter(function(n){ return !n.done; }), doneN = notes.filter(function(n){ return n.done; });
-  if(extMsg){ var ok = el('div','card'); ok.style.cssText = 'border-left:5px solid var(--green);margin-top:16px'; ok.appendChild(el('div','', extMsg)); list.appendChild(ok); }
-
-  // ---- 1. general notes from the engineers' reports ----
-  if(notes.length){
-    var c = el('div','rep'); c.style.marginTop = '18px'; var r1 = el('div','r1'), left = el('div');
-    left.appendChild(el('b','', 'General notes from our engineers')); r1.appendChild(left); r1.appendChild(el('div','meta', open.length + ' to deal with')); c.appendChild(r1);
-    c.appendChild(el('div','meta', 'Recommendations and extra jobs our engineers wrote on your reports in the last 12 months. When your own team has dealt with one, tick it and sign it off here.'));
-    var boxes = [];
-    open.forEach(function(n){
-      var row = el('label','', ''); row.style.cssText = 'display:flex;gap:10px;align-items:flex-start;text-transform:none;letter-spacing:0;font-size:15px;font-weight:400;color:var(--ink);margin:10px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px';
-      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.cssText = 'width:22px;height:22px;margin-top:2px;flex:none'; cb._key = n.key; boxes.push(cb);
-      var t = el('div',''); t.style.minWidth = '0';
-      t.appendChild(el('div','meta', [n.equipment, n.report_date ? uk(n.report_date) : '', n.report_no].filter(Boolean).join(' \u00b7 ')));
-      var tx = el('div','', n.text); tx.style.cssText = 'white-space:pre-wrap;word-break:break-word;margin-top:2px'; t.appendChild(tx);
-      row.appendChild(cb); row.appendChild(t); c.appendChild(row); });
-    if(!open.length) c.appendChild(el('div','empty','Nothing waiting. Thank you.'));
-    if(open.length){
-      var form = el('div',''); form.style.cssText = 'margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)';
-      form.appendChild(el('div','meta','Tick the notes your team has dealt with, then sign them off:'));
-      var sf = signFields(form);
-      var f2 = el('div','field'); f2.appendChild(el('label','','What was done (optional)')); var inNote = document.createElement('input'); inNote.type = 'text'; inNote.maxLength = 300; inNote.placeholder = 'e.g. parts ordered, work completed'; f2.appendChild(inNote); form.appendChild(f2);
-      var msg = el('div','err',''); var btn = el('button','btn small','Sign off ticked notes'); btn.type = 'button';
-      btn.addEventListener('click', function(){
-        var keys = boxes.filter(function(b){ return b.checked; }).map(function(b){ return b._key; });
-        if(!keys.length){ msg.style.color = ''; msg.textContent = 'Tick at least one note first.'; return; }
-        if(!sf.check(msg)) return;
-        if(!confirm('Confirm: ' + keys.length + ' note' + (keys.length === 1 ? '' : 's') + ' dealt with by ' + sf.name.value.trim() + ' (' + sf.pos.value.trim() + ') on ' + uk(sf.date.value) + '?')) return;
-        btn.disabled = true; btn.textContent = 'Saving\u2026'; msg.textContent = '';
-        extPost({action:'note_done', keys:keys, name:sf.name.value, position:sf.pos.value, date:sf.date.value, note:inNote.value}).then(function(r){
-          if(r.ok){ extMsg = '\u2705 Thank you \u2014 ' + r.j.count + ' note' + (r.j.count === 1 ? '' : 's') + ' signed off by ' + sf.name.value.trim() + ' (' + sf.pos.value.trim() + ') on ' + uk(sf.date.value) + '. Key Engineering has been told.'; loadExtras(); }
-          else { msg.textContent = (r.j && r.j.error) || 'Could not save. Please try again.'; btn.disabled = false; btn.textContent = 'Sign off ticked notes'; }
-        });
-      });
-      form.appendChild(btn); form.appendChild(msg); c.appendChild(form);
-    }
-    if(doneN.length){
-      var dh = el('div','meta','\u2705 Already signed off (' + doneN.length + ')'); dh.style.cssText = 'margin-top:14px;font-weight:700'; c.appendChild(dh);
-      doneN.slice(0, 20).forEach(function(n){ var d = el('div','meta', ''); d.style.cssText = 'margin-top:6px;white-space:pre-wrap;word-break:break-word';
-        d.appendChild(document.createTextNode((n.equipment ? n.equipment + ' \u00b7 ' : '') + (n.report_date ? uk(n.report_date) + ' \u2014 ' : '') + (n.text.length > 140 ? n.text.slice(0, 140) + '\u2026' : n.text)));
-        d.appendChild(el('div','', 'Done ' + uk(n.done.date) + ' by ' + n.done.name + ' (' + n.done.position + ')' + (n.done.note ? ' \u2014 ' + n.done.note : ''))); c.appendChild(d); });
-    }
-    list.appendChild(c);
-  }
-
-  // ---- 2. Miscellaneous: other work the customer's team completed ----
-  var m = el('div','rep'); m.style.marginTop = '18px'; var mr = el('div','r1'), ml = el('div'); ml.appendChild(el('b','', '\ud83e\uddf0 Miscellaneous')); mr.appendChild(ml); m.appendChild(mr);
-  m.appendChild(el('div','meta', 'Any other work your team has completed on this equipment that is not on a list above. Add each job here so it is logged. Tap \u201cAdd another\u201d for more.'));
-  var rows = el('div',''); rows.style.marginTop = '8px'; m.appendChild(rows);
-  function drawRows(){
-    rows.textContent = '';
-    miscDraft.forEach(function(v, i){
-      var row = el('div',''); row.style.cssText = 'display:flex;gap:8px;align-items:flex-start;margin-bottom:8px';
-      var num = el('div','', (i + 1) + '.'); num.style.cssText = 'padding-top:10px;font-weight:700;min-width:22px';
-      var ta = document.createElement('textarea'); ta.rows = 2; ta.maxLength = 300; ta.value = v; ta.style.flex = '1'; ta.placeholder = 'e.g. Replaced festoon cable clips on the long travel';
-      ta.addEventListener('input', function(){ miscDraft[i] = ta.value; });
-      row.appendChild(num); row.appendChild(ta);
-      if(miscDraft.length > 1){ var x = el('button','btn small ghost','\u00d7'); x.type = 'button'; x.style.cssText = 'width:auto;padding:8px 12px'; x.addEventListener('click', function(){ miscDraft.splice(i, 1); drawRows(); }); row.appendChild(x); }
-      rows.appendChild(row); });
-  }
-  drawRows();
-  var add = el('button','btn small ghost','\uff0b Add another'); add.type = 'button'; add.style.cssText = 'width:auto;margin-bottom:6px';
-  add.addEventListener('click', function(){ if(miscDraft.length < 10){ miscDraft.push(''); drawRows(); var t = rows.querySelectorAll('textarea'); if(t.length) t[t.length - 1].focus(); } });
-  m.appendChild(add);
-  var mform = el('div',''); mform.style.cssText = 'margin-top:10px;padding-top:12px;border-top:1px dashed var(--line)';
-  var msf = signFields(mform); var mmsg = el('div','err',''); var mbtn = el('button','btn small','Log completed work'); mbtn.type = 'button';
-  mbtn.addEventListener('click', function(){
-    var items = miscDraft.map(function(t){ return t.trim(); }).filter(function(t){ return t.length >= 3; });
-    if(!items.length){ mmsg.style.color = ''; mmsg.textContent = 'Please describe the work that was completed.'; return; }
-    if(!msf.check(mmsg)) return;
-    if(!confirm('Log ' + items.length + ' job' + (items.length === 1 ? '' : 's') + ' completed by ' + msf.name.value.trim() + ' (' + msf.pos.value.trim() + ') on ' + uk(msf.date.value) + '?')) return;
-    mbtn.disabled = true; mbtn.textContent = 'Saving\u2026'; mmsg.textContent = '';
-    extPost({action:'misc_add', items:items, name:msf.name.value, position:msf.pos.value, date:msf.date.value}).then(function(r){
-      if(r.ok){ miscDraft = ['']; extMsg = '\u2705 Thank you \u2014 ' + r.j.count + ' job' + (r.j.count === 1 ? '' : 's') + ' logged by ' + msf.name.value.trim() + ' (' + msf.pos.value.trim() + '). Key Engineering has been told.'; loadExtras().then(function(){ render(); }); }
-      else { mmsg.textContent = (r.j && r.j.error) || 'Could not save. Please try again.'; mbtn.disabled = false; mbtn.textContent = 'Log completed work'; }
-    });
-  });
-  mform.appendChild(mbtn); mform.appendChild(mmsg); m.appendChild(mform);
-  if(misc.length){
-    var lh = el('div','meta','Logged in the last 12 months (' + misc.length + ')'); lh.style.cssText = 'margin-top:16px;font-weight:700'; m.appendChild(lh);
-    misc.slice(0, 15).forEach(function(x){ var d = el('div','meta',''); d.style.cssText = 'margin-top:6px;white-space:pre-wrap;word-break:break-word'; d.appendChild(document.createTextNode('\u2705 ' + x.text)); d.appendChild(el('div','', uk(x.date) + ' \u00b7 ' + x.name + ' (' + x.position + ')')); m.appendChild(d); });
-  }
-  list.appendChild(m);
 }
 function loadRepairs(){
   if(!creds) return Promise.resolve();
@@ -406,7 +296,7 @@ function render(){
   var hcranes = (health && health.cranes || []).filter(function(c){ return c.score != null; });
   if(hcranes.length) types.push('Crane health');
   if(bds.length) types.push('Breakdowns');
-  if(repairs.open.length || repairs.done.length || extLoaded) types.push('Repairs');
+  if(repairs.open.length || repairs.done.length) types.push('Repairs');
   if(reps.some(function(r){ return r.crane_no; })) types.push('Equipment history');
   var jobs = (data && data.job_sheets) || [];
   if(jobs.length) types.push('Job sheets');
@@ -433,11 +323,6 @@ function render(){
   if(filter === 'Documents'){ renderDocs(docs, list); return; }
   if(filter === 'Lifting equipment'){ renderEquip(equip, leFiles, list); return; }
   if(filter === 'Quotes'){ renderQuotes(quotes, list); return; }
-  // a report is only "overdue" if nothing newer has been done on that equipment since
-  var eqk = function(r){ return String(r.crane_no || r.id_no || '').toLowerCase().replace(/[^a-z0-9]+/g,'').replace(/^([a-z]+)0+(\d)/,'$1$2'); };
-  var newest = {};
-  reps.forEach(function(r){ var k = eqk(r) + '|' + (r.visit_type || ''); if(eqk(r) && r.report_date && (!newest[k] || r.report_date > newest[k])) newest[k] = r.report_date; });
-  var superseded = function(r){ var k = eqk(r) + '|' + (r.visit_type || ''); return !!(eqk(r) && newest[k] && r.report_date && newest[k] > r.report_date); };
   var shown = reps.filter(function(r){ return filter === 'All' || r.visit_type === filter; });
   if(!shown.length){ list.appendChild(el('div','empty','No reports to show yet.')); return; }
   shown.forEach(function(r){
@@ -462,8 +347,7 @@ function render(){
     if(bits.length) c.appendChild(m);
     if(r.next_due){
       var n = el('div','meta'); n.appendChild(document.createTextNode('Next due: '));
-      var sup = superseded(r), late = r.next_due < today() && !sup;
-      n.appendChild(el('b', 'due' + (late ? ' over' : ''), uk(r.next_due) + (late ? ' (overdue)' : sup && r.next_due < today() ? ' (done \u2014 newer report on file)' : '')));
+      n.appendChild(el('b', 'due' + (r.next_due < today() ? ' over' : ''), uk(r.next_due) + (r.next_due < today() ? ' (overdue)' : '')));
       c.appendChild(n);
     }
     var sb = summaryBox(r); if(sb) c.appendChild(sb);
@@ -510,16 +394,11 @@ function renderRepairs(list){
   if(repMsg){ var ok = el('div','card'); ok.style.cssText = 'border-left:5px solid var(--green);margin-bottom:12px'; ok.appendChild(el('div','', repMsg)); list.appendChild(ok); }
   var view = repView || ((open.length || !done.length) ? 'todo' : 'done');
   var tg = el('div',''); tg.style.cssText = 'display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap';
-  var openNotes = extLoaded ? (extras.notes || []).filter(function(n){ return !n.done; }).length : 0;
-  var tabs = [['todo','To do (' + open.length + ')']];
-  if(extLoaded) tabs.push(['notes','General notes (' + openNotes + ')']);
-  tabs.push(['done','Completed (' + done.length + ')']);
-  tabs.forEach(function(p){
+  [['todo','To do (' + open.length + ')'],['done','Completed (' + done.length + ')']].forEach(function(p){
     var b = el('button','btn small' + (view === p[0] ? '' : ' ghost'), p[1]); b.type = 'button'; b.style.width = 'auto';
     b.addEventListener('click', function(){ repView = p[0]; repMsg = ''; render(); }); tg.appendChild(b); });
   list.appendChild(tg);
   if(view === 'done'){ renderDoneRepairs(list, done); return; }
-  if(view === 'notes' && extLoaded){ try{ renderExtras(list); }catch(e){} return; }
   list.appendChild(el('div','meta', 'These are the repairs our engineers have asked for on your equipment and that are not yet recorded as done. When your own maintenance team has completed one, tick it and sign it off here with your name, position and the date. It then comes off this list, and we are told straight away. We check the work at our next visit.'));
   if(!open.length) list.appendChild(el('div','empty','No repairs outstanding. Thank you.'));
   var groups = [], gi = {};
@@ -599,7 +478,6 @@ function renderRepairs(list){
     });
     form.appendChild(btn); form.appendChild(msg); c.appendChild(form); list.appendChild(c);
   });
-  if(openNotes){ var nl = el('div','meta', '\ud83d\udcdd ' + openNotes + ' general note' + (openNotes === 1 ? '' : 's') + ' from our engineers to deal with. '); nl.style.marginTop = '18px'; var na = el('a','', 'Open the General notes tab'); na.href = '#'; na.addEventListener('click', function(e){ e.preventDefault(); repView = 'notes'; repMsg = ''; render(); window.scrollTo(0,0); }); nl.appendChild(na); list.appendChild(nl); }
   if(done.length){ var lk = el('div','meta', '\u2705 ' + done.length + ' repair' + (done.length === 1 ? '' : 's') + ' completed in the last 12 months. '); lk.style.marginTop = '18px'; var la = el('a','', 'See the completed list'); la.href = '#'; la.addEventListener('click', function(e){ e.preventDefault(); repView = 'done'; render(); }); lk.appendChild(la); list.appendChild(lk); }
 }
 function renderDoneRepairs(list, done){
@@ -928,6 +806,9 @@ function renderJobs(jobs, list){
     if(j.defects){ var d = el('div','meta'); d.appendChild(el('b','','Defects / notes: ')); d.appendChild(document.createTextNode(j.defects)); d.style.whiteSpace = 'pre-wrap'; card.appendChild(d); }
     if(j.materials && j.materials.length){ var mt = el('div','meta'); mt.appendChild(el('b','','Parts / materials: ')); mt.appendChild(document.createTextNode(j.materials.join(', '))); card.appendChild(mt); }
     if(j.signed_by){ var s = el('div','meta'); s.appendChild(document.createTextNode('Signed off by: ')); s.appendChild(el('b','',j.signed_by)); card.appendChild(s); }
+    var jact = el('div','act'), jb = el('button','btn small','View full job sheet'); jb.type = 'button';
+    jb.addEventListener('click', function(){ showJob(j, jb); });
+    jact.appendChild(jb); card.appendChild(jact);
     list.appendChild(card);
   });
 }
@@ -1032,6 +913,47 @@ function drawCert(c){
   var lg = el('div','clegal'); lg.appendChild(el('b','','Statutory notes. '));
   lg.appendChild(document.createTextNode('Thorough examination under the Lifting Operations and Lifting Equipment Regulations 1998 (Reg 9); this report is made under Reg 10 and Schedule 1. Next thorough examination: within 6 months for lifting accessories and equipment lifting persons, otherwise within 12 months, or as the written scheme states. ' + (isTool ? 'Test load applied in line with the maker\u2019s instructions and the relevant standard. ' : 'Test load 125% of SWL. ') + 'The employer must keep this report and must tell the enforcing authority of any defect that is, or could become, an imminent risk of serious injury.'));
   body.appendChild(lg);
+  body.appendChild(el('div','cfoot','Key Engineering (Chesterfield) Ltd  \u00b7  Whitting Valley Road, Old Whittington, Chesterfield, S41 9EY  \u00b7  01246 413 524  \u00b7  info@keyengineeringltd.co.uk'));
+  $('certOv').style.display = 'block';
+}
+function showJob(j, btn){
+  if(!creds) return;
+  var old = btn.textContent; btn.disabled = true; btn.textContent = 'Opening\u2026';
+  fetch(JOBSHEET_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin, id:j.id})})
+    .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(x){ return {ok:r.ok, j:x}; }); })
+    .then(function(x){
+      if(!x.ok || !x.j.sheet){ alert((x.j && x.j.error) || 'Could not open that job sheet.'); return; }
+      drawJob(x.j.sheet);
+    }).catch(function(){ alert('No connection. Please try again.'); })
+    .then(function(){ btn.disabled = false; btn.textContent = old; bump(); });
+}
+function drawJob(s){
+  var body = $('certBody'); body.textContent = ''; curCertId = null;
+  function nz(v){ return (v === undefined || v === null || String(v).trim() === '') ? '\u2014' : String(v); }
+  var head = el('div','chead'); var im = document.createElement('img'); im.src = CERT_LOGO; im.alt = 'Key Engineering'; head.appendChild(im);
+  var cn = el('div','cno'); cn.appendChild(el('small','','JOB SHEET No.')); cn.appendChild(el('b','',s.job || '')); head.appendChild(cn); body.appendChild(head);
+  body.appendChild(el('div','ctitle','Job Sheet'));
+  body.appendChild(el('div','csub', (s.type || 'Job') + (s.callout ? ' \u00b7 Call-out' : '')));
+  var g = el('div','cgrid');
+  var dates = (s.days && s.days.length) ? s.days.map(uk).join(', ') : uk(s.date);
+  [['Customer', creds && creds.customer], ['Site', s.site], ['Date of work', dates], ['Contact', s.contact], ['Equipment', s.equipment], ['Model', s.model], ['Serial / capacity', s.serial], ['Your order no.', s.order],
+   ['Engineer' + ((s.engineers || []).length > 1 ? 's' : ''), (s.engineers || []).join(', ')], ['Repair status', s.repairStatus]].forEach(function(p){
+    var d = el('div'); d.appendChild(el('span','',p[0])); d.appendChild(el('b','',nz(p[1]))); g.appendChild(d);
+  });
+  body.appendChild(g);
+  function block(title, text){ var b = el('div','jblock'); b.appendChild(el('h4','',title)); var t = el('div','jtext'); t.textContent = text; b.appendChild(t); body.appendChild(b); }
+  block('Work carried out', nz(s.work));
+  block('Defects / notes', s.defects ? s.defects : 'None recorded');
+  if(s.materials && s.materials.length){
+    var t = el('table','ctab'), th = document.createElement('tr'); th.appendChild(el('th','','Parts / materials used')); th.appendChild(el('th','','Qty')); t.appendChild(th);
+    s.materials.forEach(function(m){ var tr = document.createElement('tr'); tr.appendChild(el('td','',m.name)); tr.appendChild(el('td','',m.qty || '')); t.appendChild(tr); });
+    body.appendChild(t);
+  } else block('Parts / materials used', 'None recorded');
+  var sg = el('div','csig jsig');
+  function sig(img, name, role){ var d = el('div'); if(img){ var i = document.createElement('img'); i.src = img; i.alt = 'Signature'; d.appendChild(i); } d.appendChild(document.createTextNode(nz(name))); d.appendChild(el('span','',role)); sg.appendChild(d); }
+  sig(s.engineer_sig, (s.engineers || [])[0], 'Engineer');
+  sig(s.customer_sig, s.signed_by, 'Customer' + (s.signed_position ? ' \u00b7 ' + s.signed_position : ''));
+  body.appendChild(sg);
   body.appendChild(el('div','cfoot','Key Engineering (Chesterfield) Ltd  \u00b7  Whitting Valley Road, Old Whittington, Chesterfield, S41 9EY  \u00b7  01246 413 524  \u00b7  info@keyengineeringltd.co.uk'));
   $('certOv').style.display = 'block';
 }

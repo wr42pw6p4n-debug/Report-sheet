@@ -151,7 +151,7 @@ var PHOTO_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-ph
 var REPAIRS_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-repairs';
 var SUMMARY_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-summary';
 var CERTPDF_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-cert-pdf';
-var curCertId = null;
+var curCertId = null, curJobId = null;
 var JOBSHEET_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-jobsheet';
 var HEALTH_API = 'https://eyerpokgadrgxticqzez.supabase.co/functions/v1/portal-health';
 var KEY = 'sb_publishable_FsyUdlUOTgA51pkAy5pNiA_AsHqq6Ed';
@@ -866,7 +866,7 @@ function renderCerts(certs, list){
 function showCert(c, btn){
   if(!creds) return;
   var old = btn.textContent; btn.disabled = true; btn.textContent = 'Opening\u2026';
-  curCertId = c.id;
+  curCertId = c.id; curJobId = null;
   call({action:'cert', customer:creds.customer, pin:creds.pin, cert_id:c.id}).then(function(x){
     if(!x.ok || !x.j.certificate){ alert((x.j && x.j.error) || 'Could not open that certificate.'); return; }
     drawCert(x.j.certificate);
@@ -928,7 +928,7 @@ function showJob(j, btn){
     .then(function(){ btn.disabled = false; btn.textContent = old; bump(); });
 }
 function drawJob(s){
-  var body = $('certBody'); body.textContent = ''; curCertId = null;
+  var body = $('certBody'); body.textContent = ''; curCertId = null; curJobId = s.id;
   function nz(v){ return (v === undefined || v === null || String(v).trim() === '') ? '\u2014' : String(v); }
   var head = el('div','chead'); var im = document.createElement('img'); im.src = CERT_LOGO; im.alt = 'Key Engineering'; head.appendChild(im);
   var cn = el('div','cno'); cn.appendChild(el('small','','JOB SHEET No.')); cn.appendChild(el('b','',s.job || '')); head.appendChild(cn); body.appendChild(head);
@@ -976,10 +976,10 @@ function printCertPage(){   // fallback: print the page itself
   try{ window.print(); }catch(e){ done(); }
 }
 $('certPrint').addEventListener('click', function(){   // a real PDF file: opens in the phone / iPad PDF viewer where Print and Save always work
-  var btn = this; if(!creds || !curCertId){ printCertPage(); return; }
+  var btn = this; if(!creds || (!curCertId && !curJobId)){ printCertPage(); return; }
   var w = null; try{ w = window.open('', '_blank'); }catch(e){}   // opened now so iPads don't block it
   var old = btn.textContent; btn.disabled = true; btn.textContent = 'Preparing PDF\u2026';
-  fetch(CERTPDF_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify({customer:creds.customer, pin:creds.pin, cert_id:curCertId})})
+  fetch(curJobId ? JOBSHEET_API : CERTPDF_API, {method:'POST', headers:{'Content-Type':'application/json', apikey:KEY}, body:JSON.stringify(curJobId ? {customer:creds.customer, pin:creds.pin, id:curJobId, pdf:true} : {customer:creds.customer, pin:creds.pin, cert_id:curCertId})})
     .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j}; }); })
     .then(function(x){
       if(!x.ok || !x.j.url){ if(w) w.close(); printCertPage(); return; }
